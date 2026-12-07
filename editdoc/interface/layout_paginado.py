@@ -307,7 +307,7 @@ class LayoutPaginado:
         """Largura das notas de rodape: a do corpo (com secoes, a menor; com colunas, a da
         coluna: o Word poe a nota no pe' da coluna da referencia)."""
         if self._multiplas():
-            return min(info.largura_fluxo for info in self.secoes.lista)
+            return min(info.largura_minima for info in self.secoes.lista)
         return float(self.pagina.corpo_largura_tw() - self.pagina.desvio_tw)
 
     def definir_desvio(self, desvio: float) -> None:

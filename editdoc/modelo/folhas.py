@@ -104,6 +104,18 @@ class GrupoDeColunas:
     separador: bool = False
     #: primeira folha do grupo (preenchida por `MapaFolhas.definir_grupos`)
     folha: int = 0
+    #: Colunas desiguais (0.1.40): a largura e a esquerda (twips, da margem esquerda) de cada
+    #: coluna. Vazios = colunas iguais (`largura` e `passo`).
+    larguras: tuple = ()
+    deslocamentos: tuple = ()
+
+    def largura_da(self, c: int) -> float:
+        """Largura da coluna c (0 = a da esquerda)."""
+        return float(self.larguras[c]) if self.larguras else float(self.largura)
+
+    def deslocamento_da(self, c: int) -> float:
+        """Quanto a coluna c fica a direita da margem esquerda da folha (twips)."""
+        return float(self.deslocamentos[c]) if self.deslocamentos else c * float(self.passo)
 
     @property
     def folhas(self) -> int:
@@ -190,7 +202,7 @@ class MapaFolhas:
     def deslocamento(self, p: int) -> float:
         """Quanto a pagina do Qt p fica a direita da margem esquerda da folha (twips)."""
         g = self.grupo_da_pagina(p)
-        return ((int(p) - g.pagina) % g.colunas) * g.passo if g is not None else 0.0
+        return g.deslocamento_da((int(p) - g.pagina) % g.colunas) if g is not None else 0.0
 
     def paginas_da_folha(self, n: int) -> range:
         """As paginas do Qt da folha n, da coluna da esquerda para a direita (as que existem ou
@@ -224,7 +236,13 @@ class MapaFolhas:
         g = self.grupo_da_pagina(paginas.start)
         if g is None:
             return [(paginas.start, 0.0, None)]
-        return [(p, (p - g.pagina) % g.colunas * g.passo, g.largura) for p in paginas]
+        return [(p, g.deslocamento_da((p - g.pagina) % g.colunas),
+                 g.largura_da((p - g.pagina) % g.colunas)) for p in paginas]
+
+    def largura_da_pagina(self, p: int) -> float | None:
+        """Largura (twips) da coluna da pagina do Qt p, ou None fora das colunas."""
+        g = self.grupo_da_pagina(p)
+        return g.largura_da((int(p) - g.pagina) % g.colunas) if g is not None else None
 
     def coluna_no_x(self, n: int, x: float) -> int:
         """Pagina do Qt da folha n cuja coluna contem o x (twips do corpo, a partir da margem
@@ -232,10 +250,10 @@ class MapaFolhas:
         cols = self.colunas_da_folha(n)
         if len(cols) == 1 or cols[0][2] is None:
             return cols[0][0]
-        largura = cols[0][2]
         escolhida = cols[0][0]
-        for p, dx, _w in cols:
-            vao = (cols[1][1] - largura) if len(cols) > 1 else 0.0
+        for i, (p, dx, _w) in enumerate(cols):
+            # O limite entre duas colunas e' o meio do vao (a esquerda da coluna i).
+            vao = (dx - (cols[i - 1][1] + cols[i - 1][2])) if i > 0 else 0.0
             if x >= dx - vao / 2.0:
                 escolhida = p
         return escolhida

@@ -33,8 +33,9 @@ from lxml import etree
 from editdoc.formato_docx.nomes import NS_EXTENSOES, R_NS, W, q
 from editdoc.formato_docx.ordem import ORDEM_SECTPR
 from editdoc.modelo.campos import FORMATOS_NUMERO, NUMERO_INICIAL_MAXIMO
-from editdoc.modelo.pagina import Pagina
-from editdoc.modelo.secoes import COLUNAS_MAXIMAS, SECOES_MAXIMAS, TIPOS_SECAO, Secao
+from editdoc.modelo.pagina import PAPEL_MAXIMO_TW, Pagina
+from editdoc.modelo.secoes import (COLUNAS_MAXIMAS, SECOES_MAXIMAS, TIPOS_SECAO, GeometriaColunas,
+                                   Secao)
 
 #: w:type do cabecalho/rodape -> tipo do modelo, e a volta.
 TIPO_FAIXA = {"default": "padrao", "first": "primeira", "even": "par"}
@@ -257,6 +258,25 @@ def colunas_iguais_de(sect) -> tuple[int, int, bool] | None:
     return n, espaco, linha
 
 
+def colunas_geometria_de(sect) -> GeometriaColunas | None:
+    """A `GeometriaColunas` do w:cols de larguras DIFERENTES (0.1.40), ou None: sem w:cols, colunas
+    iguais, ou larguras que a tela nao sabe mostrar (menos de 2 colunas, largura zero, mais
+    colunas que COLUNAS_MAXIMAS, w:col sem w)."""
+    cols = sect.find(q("cols")) if sect is not None else None
+    if cols is None or colunas_iguais_de(sect) is not None:
+        return None
+    larguras = cols.findall(q("col"))
+    if not 2 <= len(larguras) <= COLUNAS_MAXIMAS:
+        return None
+    ws = [_inteiro(c.get(q("w"))) for c in larguras]
+    if any(w is None or not 0 < w <= PAPEL_MAXIMO_TW for w in ws):
+        return None
+    vaos = [max(0, _inteiro(c.get(q("space"))) or 0) for c in larguras[:-1]]
+    sep = cols.get(q("sep"))
+    linha = sep is not None and sep.lower() not in ("0", "false", "off")
+    return GeometriaColunas(tuple(float(w) for w in ws), tuple(float(v) for v in vaos), linha)
+
+
 _CACHE_COLUNAS: dict = {}
 
 
@@ -344,7 +364,8 @@ def ler(sect, coletor, final: bool = False) -> tuple[Secao, dict]:
             limpo.remove(el_tipo)
     secao = Secao(pagina=pagina, tipo=tipo, extras=extras_de(limpo),
                   original=canonico(limpo), colunas=colunas_de(limpo),
-                  desiguais=colunas_iguais_de(limpo) is None)
+                  desiguais=colunas_iguais_de(limpo) is None,
+                  geometria=colunas_geometria_de(limpo))
     # O aviso COLUNAS sai depois de todas as secoes lidas (`avisar_colunas`): a tela mostra as
     # colunas iguais da secao que comeca e termina em folha nova (passo 2 das colunas).
     return secao, refs
@@ -357,7 +378,7 @@ def avisar_colunas(secoes, coletor) -> None:
     dados = []
     for s in secoes:
         cols = colunas_iguais(s.original or s.extras)
-        dados.append((s.tipo, s.pagina, cols[:2] if cols is not None else None))
+        dados.append((s.tipo, s.pagina, cols[:2] if cols is not None else s.geometria))
     na_tela = colunas_na_tela(dados)
     for s, mostra in zip(secoes, na_tela):
         if s.colunas[0] > 1 and not mostra:

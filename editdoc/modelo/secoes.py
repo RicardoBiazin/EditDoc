@@ -58,6 +58,16 @@ class Secao:
     #: As colunas tem larguras diferentes (w:cols equalWidth="0" com w:col de w diferentes): a
     #: tela nao as mostra (0.1.35). Fora da comparacao, como `colunas`.
     desiguais: bool = field(default=False, compare=False)
+    #: Colunas desiguais que a tela mostra (0.1.40): a geometria das larguras, ou None. So' tem
+    #: valor quando `desiguais` e as larguras sao validas (`GeometriaColunas`). Fora da comparacao.
+    geometria: "GeometriaColunas | None" = field(default=None, compare=False)
+
+    def colunas_para_tela(self):
+        """O que `colunas_na_tela` pede desta secao: (numero, espaco) das colunas iguais, a
+        `GeometriaColunas` das desiguais que a tela sabe mostrar, ou None."""
+        if self.geometria is not None:
+            return self.geometria
+        return None if self.desiguais else tuple(self.colunas[:2])
 
     def faixas(self, onde: str) -> dict:
         return self.cabecalhos if onde == "cabecalho" else self.rodapes
@@ -78,6 +88,43 @@ def comeca_em_pagina_nova(tipo: str | None, anterior: Pagina | None, atual: Pagi
 COLUNA_MINIMA_TW = 360
 
 
+@dataclass(frozen=True)
+class GeometriaColunas:
+    """Colunas de larguras diferentes (w:cols equalWidth="0" com w:col, 0.1.40), em twips:
+    `larguras` de cada coluna e `vaos` (o espaco depois de cada uma, menos a ultima)."""
+
+    larguras: tuple
+    vaos: tuple
+    linha: bool = False
+
+    @property
+    def n(self) -> int:
+        return len(self.larguras)
+
+    @property
+    def minima(self) -> float:
+        return float(min(self.larguras))
+
+    def total(self) -> float:
+        return float(sum(self.larguras) + sum(self.vaos))
+
+    def para_corpo(self, corpo_tw: float) -> tuple[tuple, tuple]:
+        """(larguras, vaos) cabendo em `corpo_tw`: o que passa do corpo encolhe junto (o Word faz
+        o mesmo); o que sobra fica em branco a direita."""
+        total = self.total()
+        f = float(corpo_tw) / total if total > float(corpo_tw) > 0 else 1.0
+        return (tuple(w * f for w in self.larguras), tuple(v * f for v in self.vaos))
+
+    def deslocamentos(self, corpo_tw: float) -> tuple:
+        """A esquerda de cada coluna, a partir da margem esquerda do corpo."""
+        larguras, vaos = self.para_corpo(corpo_tw)
+        saida, x = [], 0.0
+        for i, w in enumerate(larguras):
+            saida.append(x)
+            x += w + (vaos[i] if i < len(vaos) else 0.0)
+        return tuple(saida)
+
+
 def largura_da_coluna(corpo_tw: float, colunas: int, espaco_tw: float) -> float:
     """Largura de cada coluna igual (w:cols com num e space), em twips."""
     n = max(1, int(colunas))
@@ -91,16 +138,24 @@ def _comeca_em_folha_nova(tipo: str | None, anterior: Pagina | None, atual: Pagi
 def colunas_na_tela(secoes) -> list[bool]:
     """Quais secoes mostram as colunas na tela (passo 2 das colunas, docs/SPIKES.md).
 
-    `secoes`: [(tipo, Pagina, (numero, espaco) das colunas iguais, ou None se desiguais)] na
-    ordem do texto. Mostra a secao com 2 ou mais colunas iguais que comeca em folha nova (ou e' a
+    `secoes`: [(tipo, Pagina, (numero, espaco) das colunas iguais, `GeometriaColunas` das
+    desiguais que a tela mostra (0.1.40), ou None)] na ordem do texto. Mostra a secao com 2 ou
+    mais colunas (iguais ou, desde a 0.1.40, desiguais) que comeca em folha nova (ou e' a
     primeira) e cuja seguinte tambem comeca em folha nova (ou e' a ultima): a secao continua
     com colunas no meio da folha (passo 4) continua em uma coluna so', com o aviso COLUNAS."""
     saida = []
     for i, (tipo, pagina, cols) in enumerate(secoes):
-        if cols is None or cols[0] < 2:
+        if isinstance(cols, GeometriaColunas):
+            largura = cols.para_corpo(pagina.corpo_largura_tw())[0]
+            largura = min(largura) if largura else 0.0
+            if cols.n < 2:
+                saida.append(False)
+                continue
+        elif cols is None or cols[0] < 2:
             saida.append(False)
             continue
-        largura = largura_da_coluna(pagina.corpo_largura_tw(), cols[0], cols[1])
+        else:
+            largura = largura_da_coluna(pagina.corpo_largura_tw(), cols[0], cols[1])
         inicio = i == 0 or _comeca_em_folha_nova(tipo, secoes[i - 1][1], pagina)
         fim = i + 1 >= len(secoes) or _comeca_em_folha_nova(secoes[i + 1][0], pagina,
                                                               secoes[i + 1][1])

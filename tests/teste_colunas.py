@@ -776,6 +776,300 @@ def testar_flutuante_relativo_a_coluna() -> None:
             _fechar(janela)
 
 
+# -- 0.1.40: colunas de larguras diferentes --------------------------------------------------
+
+#: Duas colunas desiguais (2800 + 426 de vao + 5800 = 9026, o corpo inteiro).
+LARGURAS_DESIGUAIS = (2800, 5800)
+VAO_DESIGUAL = 426
+
+
+def docx_desiguais(paragrafos: int = 40, larguras=LARGURAS_DESIGUAIS, vao: int = VAO_DESIGUAL,
+                   corpo: str | None = None, sep: bool = True) -> bytes:
+    docx = fx.docx_com_xml(corpo if corpo is not None else _paragrafos(paragrafos))
+    partes = fx.partes_de(docx)
+    xml = partes["word/document.xml"].decode("utf-8")
+    cols = (f'<w:cols w:num="{len(larguras)}" w:equalWidth="0"' + (' w:sep="1"' if sep else "")
+            + ">" + "".join(f'<w:col w:w="{w}" w:space="{vao}"/>' for w in larguras) + "</w:cols>")
+    fim = xml.rindex("</w:sectPr>")
+    partes["word/document.xml"] = (xml[:fim] + cols + xml[fim:]).encode("utf-8")
+    return fx.montar(partes)
+
+
+def _larguras_dos_blocos(lay):
+    """[(bloco, pagina do Qt do topo, pagina do Qt do fim, largura do texto)] do corpo."""
+    doc = lay.doc
+    dl = doc.documentLayout()
+    saida = []
+    b = doc.begin()
+    while b.isValid():
+        r = dl.blockBoundingRect(b)
+        if b.length() > 1 and QTextCursor(b).currentTable() is None:
+            saida.append((b, lay.mapa.pagina_de_y(r.top() + 1),
+                          lay.mapa.pagina_de_y(max(r.top() + 1, r.bottom() - 1)), r.width()))
+        b = b.next()
+    return saida
+
+
+def testar_desiguais_modelo() -> None:
+    secao("colunas desiguais: a geometria do w:cols e quando a tela mostra")
+    a4 = Pagina()
+    geo = mod_secoes.GeometriaColunas((2800.0, 5800.0), (426.0,), True)
+    casos = {
+        "desiguais em folha nova": ([(None, a4, geo)], [True]),
+        "desiguais, seguinte continua": ([(None, a4, geo), ("continuous", a4, (1, 0))], [False, False]),
+        "desiguais no meio da folha": ([(None, a4, (1, 0)), ("continuous", a4, geo)], [False, False]),
+        "proxima pagina": ([(None, a4, (1, 0)), ("nextPage", a4, geo)], [False, True]),
+        "estreita demais": ([(None, a4, mod_secoes.GeometriaColunas((200.0, 5800.0), (426.0,)))],
+                            [False]),
+    }
+    for nome, (entrada, esperado) in casos.items():
+        checa_igual(mod_secoes.colunas_na_tela(entrada), esperado, nome)
+    larguras, vaos = mod_secoes.GeometriaColunas((6000.0, 6000.0), (1000.0,)).para_corpo(9026)
+    checa(abs(sum(larguras) + sum(vaos) - 9026) < 1e-6, "mais larga que o corpo: encolhe junto")
+    checa(abs(larguras[0] - larguras[1]) < 1e-6 and larguras[0] < 6000, "e na mesma proporcao")
+    checa_igual(geo.deslocamentos(9026), (0.0, 3226.0), "a esquerda da coluna 2 e' largura + vao")
+    cab = ('<w:sectPr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           '{}</w:sectPr>')
+
+    def lido(cols):
+        from lxml import etree
+        return fx_secoes.colunas_geometria_de(etree.fromstring(cab.format(cols).encode()))
+    g = lido('<w:cols w:num="2" w:equalWidth="0" w:sep="1"><w:col w:w="3000" w:space="500"/>'
+             '<w:col w:w="5000"/></w:cols>')
+    checa_igual((g.larguras, g.vaos, g.linha), ((3000.0, 5000.0), (500.0,), True),
+                "w:col: larguras, vaos e w:sep")
+    checa(lido('<w:cols w:num="2" w:space="500"/>') is None, "iguais: sem geometria")
+    checa(lido('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000"/><w:col w:w="3000"/></w:cols>')
+          is None, "contraprova: larguras iguais sao colunas iguais (o caminho de antes)")
+    checa(lido('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="3000"/><w:col/></w:cols>') is None,
+          "w:col sem w: fica de fora")
+    checa(lido('<w:cols w:num="1" w:equalWidth="0"><w:col w:w="3000"/></w:cols>') is None,
+          "uma coluna so' fica de fora")
+    modelo, avisos = ler(docx_desiguais())
+    checa_igual([a.codigo for a in avisos if a.codigo == "COLUNAS"], [],
+                "arquivo: a secao que a tela mostra nao avisa")
+    checa(modelo.secao.geometria == geo, "a secao guarda a geometria")
+    _m, avisos = ler(docx_desiguais(larguras=(200, 5800)))
+    checa_igual([a.contagem for a in avisos if a.codigo == "COLUNAS"], [1],
+                "contraprova: coluna estreita demais mantem o aviso")
+
+
+def testar_desiguais_na_tela() -> None:
+    secao("colunas desiguais na tela: cada bloco reflui na largura da coluna onde comeca")
+    janela = _janela(docx_desiguais())
+    try:
+        lay = janela.painel.layout_pag
+        g = lay.mapa.grupos[0]
+        checa_igual((g.colunas, g.larguras, g.deslocamentos),
+                    (2, (2800.0, 5800.0), (0.0, 3226.0)), "o grupo de colunas tem as duas larguras")
+        checa(abs(lay.doc.pageSize().width() - 5800) < 1, "a pagina do Qt tem a coluna mais larga")
+        blocos = _larguras_dos_blocos(lay)
+        n = g.colunas
+        erradas = []
+        for b, p0, p1, w in blocos:
+            cols = {(p - g.pagina) % n for p in range(p0, min(p1, p0 + n - 1) + 1)}
+            esperado = min(g.largura_da(c) for c in cols)
+            if abs(w - esperado) > 1:
+                erradas.append((b.blockNumber(), w, esperado))
+        checa_igual(erradas, [], "a largura de cada bloco e' a da coluna (a mais estreita se atravessa)")
+        larguras_vistas = {round(w) for _b, _p0, _p1, w in blocos}
+        checa_igual(larguras_vistas, {2800, 5800}, "os dois tamanhos aparecem no documento")
+        checa(any(p0 % 2 == 0 and abs(w - 2800) < 1 for _b, p0, _p1, w in blocos)
+              and any(p0 % 2 == 1 and abs(w - 5800) < 1 for _b, p0, p1, w in blocos if p1 == p0),
+              "coluna 1 estreita, coluna 2 larga")
+        largas = 0
+        for b, p0, p1, w in blocos:
+            col = (p0 - g.pagina) % n
+            for i in range(b.layout().lineCount()):
+                ln = b.layout().lineAt(i)
+                if ln.x() + ln.naturalTextWidth() > g.largura_da(col) + 1 and p0 == p1:
+                    largas += 1
+        checa_igual(largas, 0, "nenhuma linha passa da coluna em que o bloco esta'")
+        # A folha pinta cada coluna no lugar dela.
+        cols = lay.mapa.colunas_da_folha(0)
+        checa_igual([(round(dx), round(w)) for _p, dx, w in cols], [(0, 2800), (3226, 5800)],
+                    "colunas_da_folha: esquerda e largura de cada uma")
+        checa_igual(lay.mapa.coluna_no_x(0, 100.0), cols[0][0], "coluna_no_x: o x na coluna 1")
+        checa_igual(lay.mapa.coluna_no_x(0, 3300.0), cols[1][0], "coluna_no_x: o x na coluna 2")
+        checa_igual(lay.mapa.coluna_no_x(0, 3100.0), cols[1][0],
+                    "coluna_no_x: o vao pertence a' coluna mais perto (meio do vao = 3013)")
+        checa_igual(lay.mapa.coluna_no_x(0, 2900.0), cols[0][0], "e o lado de la' do meio do vao")
+        painel = janela.painel
+        c1x, _c2, _v, topo, pe = _colunas_na_tela(janela, 0)
+        e = painel.mapa().escala
+        c2x = c1x + 3226 * e
+        img = painel.viewport().grab().toImage()
+        dpr = img.devicePixelRatio()
+        t1 = _tinta(img, c1x, c1x + 2800 * e, topo, pe, dpr)
+        t_vao = _tinta(img, c1x + 2830 * e, c1x + 3000 * e, topo + 20, pe - 20, dpr)
+        t2 = _tinta(img, c2x, c2x + 5800 * e, topo, pe, dpr)
+        # A tinta da coluna 2 comeca no x dela (3226 twips da coluna 1), nao antes.
+        antes = _tinta(img, c1x + 3030 * e, c2x - 15 * e, topo + 20, pe - 20, dpr)
+        checa(antes <= 0.02 * max(t2, 1) + 10, f"a coluna 2 nao tem tinta a esquerda dela ({antes})")
+        checa(t1 > 100 and t2 > 100, f"as duas colunas tem texto ({t1} e {t2})")
+        checa(t_vao <= 0.05 * max(t1, 1) + 60, f"o vao (fora da linha entre colunas) esta' em branco ({t_vao})")
+    finally:
+        _fechar(janela)
+    # Contraprova: colunas iguais nao ganham recuo escondido.
+    janela = _janela(docx_colunas())
+    try:
+        lay = janela.painel.layout_pag
+        checa(all(b.blockFormat().rightMargin() == 0 for b, *_r in _larguras_dos_blocos(lay)),
+              "contraprova: colunas iguais, nenhum recuo escondido")
+    finally:
+        _fechar(janela)
+
+
+def testar_desiguais_edicao_e_arquivo() -> None:
+    secao("colunas desiguais: digitar reassenta as colunas, o recuo escondido nao vai ao arquivo")
+    janela = _janela(docx_desiguais())
+    try:
+        painel = janela.painel
+        lay = painel.layout_pag
+        antes = [(b.blockNumber(), p0, round(w)) for b, p0, _p1, w in _larguras_dos_blocos(lay)]
+        cur = QTextCursor(lay.doc)
+        cur.setPosition(0)
+        painel.setTextCursor(cur)
+        drenar_eventos()
+        QTest.keyClicks(painel, "Linhas novas no comeco do texto para empurrar o resto. " * 6)
+        drenar_eventos()
+        painel.viewport().grab()
+        g = lay.mapa.grupos[0]
+        erradas = []
+        for b, p0, p1, w in _larguras_dos_blocos(lay):
+            cols = {(p - g.pagina) % g.colunas for p in range(p0, min(p1, p0 + g.colunas - 1) + 1)}
+            if abs(w - min(g.largura_da(c) for c in cols)) > 1:
+                erradas.append((b.blockNumber(), round(w)))
+        checa_igual(erradas, [], "depois de digitar, cada bloco ainda tem a largura da coluna dele")
+        depois = [(b.blockNumber(), p0, round(w)) for b, p0, _p1, w in _larguras_dos_blocos(lay)]
+        checa(depois != antes, "contraprova: o texto novo empurrou blocos (a conta mudou)")
+        gravado = escrever(janela._modelo_atual())
+        xml = fx.partes_de(gravado)["word/document.xml"].decode("utf-8")
+        checa("w:ind" not in xml, "o recuo escondido nao vai ao arquivo (nenhum w:ind)")
+        checa('w:equalWidth="0"' in xml and xml.count("<w:col ") == 2, "o w:cols volta ao arquivo")
+        remodelo, _av = ler(gravado)
+        checa(remodelo.secao.geometria is not None, "e a geometria volta ao reler")
+        for _ in range(3):
+            painel.undo()
+        drenar_eventos()
+        painel.viewport().grab()
+        g = lay.mapa.grupos[0]
+        erradas = []
+        for b, p0, p1, w in _larguras_dos_blocos(lay):
+            cols = {(p - g.pagina) % g.colunas for p in range(p0, min(p1, p0 + g.colunas - 1) + 1)}
+            if abs(w - min(g.largura_da(c) for c in cols)) > 1:
+                erradas.append((b.blockNumber(), round(w)))
+        checa_igual(erradas, [], "depois de desfazer, as larguras continuam as das colunas")
+    finally:
+        _fechar(janela)
+
+
+def _blocos_fora_da_coluna(lay):
+    """Blocos cuja largura nao e' a da coluna onde comecam (a mais estreita das que tocam)."""
+    g = lay.mapa.grupos[0]
+    erradas = []
+    for b, p0, p1, w in _larguras_dos_blocos(lay):
+        cols = {(p - g.pagina) % g.colunas for p in range(p0, min(p1, p0 + g.colunas - 1) + 1)}
+        if abs(w - min(g.largura_da(c) for c in cols)) > 1:
+            erradas.append((b.blockNumber(), round(w)))
+    return erradas
+
+
+def testar_desiguais_sem_assentar() -> None:
+    secao("colunas desiguais: documento longo assenta; o que nao assenta fica na coluna estreita")
+    from editdoc.interface import secoes as ui_secoes
+    janela = _janela(docx_desiguais(paragrafos=300))
+    try:
+        lay = janela.painel.layout_pag
+        checa(lay.doc.pageCount() >= 20, f"documento de {lay.doc.pageCount()} paginas do Qt")
+        checa_igual(lay.secoes._travadas, set(), "assentou: nenhuma secao travada")
+        checa_igual(_blocos_fora_da_coluna(lay), [], "todos os blocos na largura da coluna dele")
+        larguras = {round(w) for _b, _p0, _p1, w in _larguras_dos_blocos(lay)}
+        checa_igual(larguras, {2800, 5800}, "as duas larguras no documento todo")
+    finally:
+        _fechar(janela)
+    janela = _janela(docx_desiguais())
+    try:
+        lay = janela.painel.layout_pag
+        info = lay.secoes.lista[0]
+        lay.secoes._travadas.add(info.ident)
+        lay.secoes.conferir_formatos(forcar=True)
+        lay.secoes.mapear()
+        larguras = {round(w) for _b, _p0, _p1, w in _larguras_dos_blocos(lay)}
+        checa_igual(larguras, {2800}, "travada: todos os blocos na largura da coluna mais estreita")
+        lay.secoes._travadas.clear()
+        lay.secoes.atualizar(forcar=True)
+        larguras = {round(w) for _b, _p0, _p1, w in _larguras_dos_blocos(lay)}
+        checa_igual(larguras, {2800, 5800}, "e solta de novo no proximo calculo")
+    finally:
+        _fechar(janela)
+    # Sem orcamento de tempo, a secao cai na coluna mais estreita ao abrir (e continua valida).
+    antes = ui_secoes.ORCAMENTO_COLUNAS_S
+    ui_secoes.ORCAMENTO_COLUNAS_S = -1.0
+    try:
+        janela = _janela(docx_desiguais(paragrafos=300))
+        try:
+            lay = janela.painel.layout_pag
+            checa(len(lay.secoes._travadas) == 1, "estourou o tempo: a secao ficou travada")
+            larguras = {round(w) for _b, _p0, _p1, w in _larguras_dos_blocos(lay)}
+            checa_igual(larguras, {2800}, "e os blocos todos na coluna mais estreita")
+            checa(not any(abs(w - 2800) > 1 for _b, _p0, _p1, w in _larguras_dos_blocos(lay)),
+                  "nenhuma linha passa do vao")
+        finally:
+            _fechar(janela)
+    finally:
+        ui_secoes.ORCAMENTO_COLUNAS_S = antes
+
+
+def testar_desiguais_misto() -> None:
+    secao("colunas desiguais: titulos com espacamento, manter com o proximo e tabela no meio")
+
+    def par(i):
+        return ('<w:p><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="240"/></w:pPr><w:r>'
+                f"<w:t>Titulo {i}</w:t></w:r></w:p>"
+                '<w:p><w:pPr><w:spacing w:after="120" w:line="360" w:lineRule="auto"/></w:pPr>'
+                f"<w:r><w:t>{TEXTO.format(i=i) * 3}</w:t></w:r></w:p>")
+    celula = "<w:tc><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:tc>"
+    tabela = ('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>'
+              '<w:gridCol w:w="1200"/><w:gridCol w:w="1200"/></w:tblGrid>'
+              + "".join(f"<w:tr>{celula.format(f'a{i}')}{celula.format(f'b{i}')}</w:tr>"
+                        for i in range(25)) + "</w:tbl>")
+    corpo = ("".join(par(i) for i in range(30)) + tabela + "".join(par(i) for i in range(30, 60)))
+    janela = _janela(docx_desiguais(corpo=corpo))
+    try:
+        lay = janela.painel.layout_pag
+        checa(lay.doc.pageCount() >= 15, f"{lay.doc.pageCount()} paginas do Qt")
+        checa_igual(lay.secoes._travadas, set(), "assentou")
+        checa_igual(_blocos_fora_da_coluna(lay), [], "cada bloco na largura da coluna dele")
+        janela.painel.viewport().grab()
+        checa_igual(_blocos_fora_da_coluna(lay), [], "e depois de pintar (a compensacao nao desfaz)")
+        gravado = escrever(janela._modelo_atual())
+        xml = fx.partes_de(gravado)["word/document.xml"].decode("utf-8")
+        checa("w:ind" not in xml and "w:tblInd" not in xml, "nenhum recuo escondido no arquivo")
+    finally:
+        _fechar(janela)
+
+
+def testar_desiguais_pdf() -> None:
+    secao("colunas desiguais: o PDF tem uma pagina por folha, com o texto das duas colunas")
+    import re
+    import leitor_pdf
+    from editdoc.interface import impressao
+    usar_fontes_do_documento()
+    janela = _janela(docx_desiguais(paragrafos=24))
+    try:
+        lay = janela.painel.layout_pag
+        total = lay.numero_paginas()
+        meta = impressao.Metadados("Colunas", "Teste", "EditDoc")
+        pdf = leitor_pdf.ler_pdf(impressao.gerar_pdf(lay, list(range(total)), meta))
+        checa_igual(len(pdf.paginas), total, "uma pagina de PDF por folha")
+        vistos = set()
+        for pagina in pdf.paginas:
+            vistos |= set(re.findall(r"Paragrafo (\d+)", pagina.texto.replace("	", " ")))
+        checa(len(vistos) >= 20, f"o PDF leva o texto das duas colunas ({len(vistos)} de 24)")
+    finally:
+        _fechar(janela)
+
 def main() -> int:
     testar_mapa_de_folhas()
     testar_quais_secoes_mostram()
@@ -792,6 +1086,12 @@ def main() -> int:
     testar_separador_ate_o_fim_do_texto()
     testar_regua_da_coluna()
     testar_flutuante_relativo_a_coluna()
+    testar_desiguais_modelo()
+    testar_desiguais_na_tela()
+    testar_desiguais_edicao_e_arquivo()
+    testar_desiguais_sem_assentar()
+    testar_desiguais_misto()
+    testar_desiguais_pdf()
     return resumir()
 
 

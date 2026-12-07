@@ -3459,3 +3459,58 @@ completo e os resultados brutos ficaram fora do repositório, no scratchpad).
   plano_item 7,87 / 7,73; plano_rev 10,67 / 10,64; capa 8,27 / 8,31; sumario 9,62 / 9,40; corpo 7,14 / 7,16;
   cheia 12,87 / 12,69; revisoes 6,13 / 6,24; doc_14: terco 3,58 / 3,83, celula 3,47 / 3,49, item 3,65 / 3,73
   (nenhuma diferença acima de 0,5 ms).
+
+
+## 0.1.40: colunas de larguras diferentes (aproximação por recuo escondido)
+
+Pedido: o que sobrou das colunas na 0.1.35. A seção contínua com colunas no meio da folha (item 2) segue
+sem solução fora de um layout próprio de corpo. As colunas desiguais (item 4) foram feitas por
+aproximação: o recuo direito escondido da 0.1.12, por bloco, no lugar de uma largura por coluna.
+
+### O que foi medido
+
+Documento de teste (código em `tests/teste_colunas.py`, `docx_desiguais`): duas colunas, 2800 e 5800
+twips com vão de 426, corpo de 9026, parágrafos de ~3 linhas na coluna larga.
+
+Duas regras para a largura de cada bloco, medidas nas mesmas fontes:
+
+1. **Pela posição do layout de agora** (a primeira versão): uma rodada acerta os blocos de uma
+   página, o que vem depois só muda no layout novo. Abrir: 40 parágrafos, 12 rodadas; 100, 16; 300
+   (42 páginas do Qt), 47 rodadas e 0,56 s. Com o teto de 8 rodadas o documento de 300 parágrafos
+   não assentava e caía na coluna estreita. Digitar no começo do documento: cascatas de 50 a 150
+   rodadas (de 0,3 a 2,1 s) por palavra, mais rodadas que páginas (a correção de uma página muda a
+   posição da seguinte, que já tinha sido corrigida). Corrigir só a primeira página errada de cada
+   rodada (frente de onda) não ajudou: 100 a 208 rodadas.
+2. **Por previsão numa passada** (a que ficou, `_simular_larguras`): a posição de cada bloco é a de
+   agora mais o que os blocos de cima mudam de altura ao trocar de largura, com as linhas
+   escalando com a largura disponível. Digitar (palavras de 6 teclas no começo do documento): 2 a
+   4 conferências na maioria; as piores, de 0,15 s (6 páginas do Qt) a 0,3 s (14) e perto de 1 s
+   (26 e 39 páginas). Abrir: 6 páginas, 0,2 a 0,4 s; 14, 0,25 a 0,5 s; 26, 1 s; 39, 0,9 s.
+   Não é exata (a linha que não coube no pé, a viúva e o "manter com o próximo" mudam a posição
+   de um modo que a previsão não vê): o layout confere e o que errou se acerta nas rodadas
+   seguintes.
+
+Com uma tabela de 25 linhas no meio de 300 parágrafos, abrir levou 1,4 s (regra 1).
+
+### Decisões
+
+- **Largura do bloco = coluna onde ele começa; o que atravessa colunas = a mais estreita.** Largura de
+  um bloco que cai em duas colunas não existe no Qt (uma só por bloco). Com a da coluna onde começa, a
+  linha que cai numa coluna mais estreita passaria do vão. Com a mais estreita, só fica curta.
+- **Previsão em vez de rodadas cegas.** Ver as duas regras acima. Um preditor melhor (quebrar o texto
+  de cada bloco na outra largura com `QTextLayout`) não foi tentado: o documento usa métricas de
+  1440 dpi que um `QTextLayout` avulso não reproduz sem calibrar.
+- **Fallback por tempo e não por detecção de ciclo.** O laço só tem ponto fixo garantido se os blocos
+  de cima não mudarem; na prática assenta, e o orçamento cobre o resto sem estado novo.
+- **Conferência do documento inteiro** nas seções desiguais, porque o texto de cima muda a coluna de
+  todos os blocos de baixo.
+- **Fora:** estender as notas à coluna larga (a área de notas é uma só por página do Qt), tabela que
+  usa a largura da coluna (ela segue a largura das colunas do arquivo), parágrafo partido ao meio.
+
+### Verificação
+
+`tests/teste_colunas.py`: 168 verificações (115 antes). Na plataforma `windows`, as duas falhas que a
+0.1.35 já registrava ("sem seleção, nada azul", "a referência está na coluna 2"), nenhuma nova. As
+suítes de seções, folhas, régua, notas, `docx_qt`, `docx_modelo`, fidelidade, flutuantes, ordem e
+higiene passam. Nenhum dos .docx de prova do usuário tem colunas desiguais, então o oráculo de
+paginação não muda. **Não foi aberto no Word**: o que se diz do Word aqui é o comportamento documentado.

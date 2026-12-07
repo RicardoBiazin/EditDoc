@@ -1487,7 +1487,8 @@ def _secao_de_antes(secao, texto: str):
     except (ValueError, TypeError):
         return None
     return pq_secoes.copia(secao, pagina=lida.pagina, tipo=lida.tipo, extras=lida.extras,
-                           original=lida.original, colunas=lida.colunas)
+                           original=lida.original, colunas=lida.colunas,
+                           desiguais=lida.desiguais, geometria=lida.geometria)
 
 
 def _limpar_movimentos(doc: QTextDocument) -> None:

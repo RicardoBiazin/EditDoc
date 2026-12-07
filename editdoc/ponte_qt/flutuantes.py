@@ -186,7 +186,7 @@ class Contexto:
         g = mapa.grupo_da_pagina(p)
         if g is None:
             return None
-        return mapa.deslocamento(p), g.largura
+        return mapa.deslocamento(p), mapa.largura_da_pagina(p) or g.largura
 
     def pe_do_y(self, y_doc: float) -> float:
         """Onde o corpo da pagina do Qt do ponto y termina (com colunas, a da coluna)."""

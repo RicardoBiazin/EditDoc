@@ -2490,7 +2490,8 @@ def _ler(dados: bytes, lim: dict) -> tuple[Documento, list[Aviso]]:
                                numeracao=ctx.numeracao, comentarios=comentarios,
                                secao=Secao(tipo=final.tipo, extras=final.extras,
                                            original=final.original, chaves=final.chaves,
-                                           colunas=final.colunas, desiguais=final.desiguais),
+                                           colunas=final.colunas, desiguais=final.desiguais,
+                                           geometria=final.geometria),
                                **meta))
     doc.notas = notas
     doc.controlar_alteracoes = controlar

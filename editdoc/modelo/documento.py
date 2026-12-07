@@ -670,7 +670,7 @@ def _partir_quebras_de_coluna(doc: Documento) -> None:
     if not any(s.colunas[0] >= 2 for s in secoes):
         return
     mostra = mod_secoes.colunas_na_tela(
-        [(s.tipo, s.pagina, None if s.desiguais else tuple(s.colunas[:2])) for s in secoes])
+        [(s.tipo, s.pagina, s.colunas_para_tela()) for s in secoes])
     if not any(mostra):
         return
     saida: list = []

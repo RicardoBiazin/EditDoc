@@ -420,9 +420,11 @@ def _desenhar_colunas(painter, layout: LayoutPaginado, n: int, transf: QTransfor
         if largura is None:
             esq, dir_ = permitido.left(), permitido.right()
         else:
-            vao = colunas[1][1] - largura if len(colunas) > 1 else 0.0
-            esq = permitido.left() if i == 0 else dx - vao / 2.0
-            dir_ = permitido.right() if i == ultima else dx + largura + vao / 2.0
+            # O recorte vai ate' o meio de cada vao (desiguais, 0.1.40: um vao por par de colunas).
+            vao_e = dx - (colunas[i - 1][1] + colunas[i - 1][2]) if i > 0 else 0.0
+            vao_d = colunas[i + 1][1] - (dx + largura) if i < ultima else 0.0
+            esq = permitido.left() if i == 0 else dx - vao_e / 2.0
+            dir_ = permitido.right() if i == ultima else dx + largura + vao_d / 2.0
         faixa = QRectF(esq, 0.0, dir_ - esq, permitido.height())
         recorte = faixa if corpo_recorte is None else QRectF(*corpo_recorte).intersected(faixa)
         if recorte.isEmpty():
@@ -1774,7 +1776,8 @@ class VistaPaginas(QAbstractScrollArea):
                     self.layout_pag.pagina_de_y(max(0.0, y - 1.0))).corpo_largura_tw())
                 g = mapa.grupo_da_pagina(mapa.pagina_de_y(max(0.0, y - 1.0)))
                 if g is not None:
-                    corpo_w = g.largura
+                    pagina_qt = mapa.pagina_de_y(max(0.0, y - 1.0))
+                    corpo_w = mapa.largura_da_pagina(pagina_qt) or g.largura
                 xa, ya = m.doc_para_tela(0.0, y, n_total)
                 xb, _ = m.doc_para_tela(corpo_w, y, n_total)
                 p.setPen(QPen(COR_QUEBRA, 1, Qt.PenStyle.DashLine))

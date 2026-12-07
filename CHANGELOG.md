@@ -1,3 +1,34 @@
+## 0.1.40 - 2026-12-07
+
+Colunas de larguras diferentes (`w:cols` com `equalWidth="0"` e `w:col` de larguras distintas) aparecem
+em colunas na tela, no PDF e na impressão, em vez de numa coluna só com aviso. Valem as mesmas
+condições das colunas iguais: a seção começa e termina em folha nova e cada coluna tem pelo menos
+360 twips. Seção contínua com colunas no meio da folha continua em uma coluna só, com o aviso.
+
+- **Como funciona**: o Qt tem uma largura de texto por bloco. A página do Qt tem a largura da coluna
+  mais larga e cada bloco ganha um recuo direito escondido (o mesmo mecanismo da 0.1.12 para a seção
+  mais estreita) que o deixa na largura da coluna em que ele começa. A coluna de um bloco depende da
+  altura dos blocos de cima, que depende da largura deles. Uma passada prevê a posição de cada bloco
+  (a de agora mais o que os blocos de cima mudam de altura ao trocar de largura) e as seções repetem a
+  conferência até o layout concordar com a previsão; se passar de 1,5 s ou de 400 rodadas, ficam na
+  coluna mais estreita, que assenta sempre.
+- **Parágrafo que atravessa colunas** usa a largura da mais estreita das que toca: nenhuma linha passa
+  do vão, mas as linhas que caem na coluna mais larga ficam mais curtas do que no Word. O mesmo vale
+  para uma tabela que atravessa a coluna e para a área de notas (largura da coluna mais estreita).
+- **Régua, clique, setas, flutuantes, linha entre colunas (`w:sep`), PDF e impressão** usam a esquerda
+  e a largura de cada coluna (`GrupoDeColunas.larguras` e `deslocamentos`). O recuo escondido não vai
+  ao arquivo (nenhum `w:ind`) e o `w:cols` volta igual.
+- **Custo**: tecla que não muda a quebra de linha custa o mesmo de uma seção comum (cerca de 50 ms
+  num documento de 300 parágrafos). A que empurra blocos para outra coluna paga uma cascata de
+  rodadas: de 0,1 a 0,3 s até 14 páginas do Qt, perto de 1 s com 26 a 40 páginas. Abrir leva 0,2 a
+  0,5 s até 14 páginas e cerca de 1 s com 26 a 39.
+- Continua de fora: seção contínua com colunas no meio da folha e o equilíbrio das colunas (pedem layout
+  próprio de corpo, docs/SPIKES.md, "0.1.35") e o parágrafo partido ao meio com duas larguras.
+
+Prova: `tests/teste_colunas.py`, de 115 para 168 verificações (modelo, tela, tinta nas colunas,
+digitar e desfazer, arquivo, assentar em documento longo, fallback por tempo, tabela e espaçamento,
+PDF), cada uma com contraprova. Não foi aberto no Word.
+
 ## 0.1.39 - 2026-11-27
 
 Endurecimento contra arquivo hostil ou danificado, a superfície de ataque real de um editor que abre

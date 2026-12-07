@@ -1182,6 +1182,42 @@ temporário com exclusividade. O que o leitor aceita mas o escritor não sabe gr
 (com aviso), para o documento nunca abrir sem poder ser salvo. Nenhuma camada lê arquivo local ou usa a
 rede por causa do conteúdo (a auditoria de 97 casos está em docs/SPIKES.md, "0.1.39").
 
+## Colunas de larguras diferentes (0.1.40)
+
+`w:cols` com `equalWidth="0"` e `w:col` de larguras distintas. O que as colunas iguais da 0.1.29
+já tinham (a página do Qt é uma coluna, a folha junta as páginas do Qt lado a lado, `MapaFolhas`
+com `GrupoDeColunas`) vale; o que muda é que a coluna deixa de ter a largura da página do Qt:
+
+- `modelo/secoes.GeometriaColunas` (larguras, vãos, linha) guardada em `Secao.geometria` pelo
+  leitor (`formato_docx/secoes.colunas_geometria_de`: duas colunas ou mais, todo `w:w` válido) e
+  usada por `colunas_na_tela` com as mesmas condições das iguais (folha nova e 360 twips). Que
+  passe do corpo, encolhe tudo na mesma proporção (`para_corpo`); que sobre, fica em branco.
+- A página do Qt tem a largura da coluna **mais larga**. Cada bloco (e cada tabela) do primeiro
+  nível ganha o recuo direito escondido da 0.1.12 (`PROP_RECUO_SECAO`) para ficar na largura da
+  coluna **onde começa** (a coluna é a página do Qt do topo do bloco menos a primeira do grupo,
+  módulo o número de colunas). O que atravessa colunas usa a mais estreita das que toca, para nenhuma
+  linha passar do vão.
+- A coluna de um bloco depende da altura dos blocos de cima, que depende da largura deles. Escolher a
+  largura pela posição do layout de agora acerta uma página por rodada (e erra e volta: 100 a 200
+  rodadas por tecla num documento de 40 páginas). `ConjuntoDeSecoes._simular_larguras` faz uma
+  passada só: a posição de cada bloco é a de agora mais o que os blocos de cima mudam de altura ao
+  trocar de largura (as linhas escalam com a largura disponível; a tabela não muda). O layout
+  seguinte confere e `atualizar` repete conferência, mapa e branco até nada mudar. Passado
+  `ORCAMENTO_COLUNAS_S` (1,5 s) ou `MAX_RODADAS_COLUNAS`, a seção entra em `_travadas` e todos os
+  blocos ficam na coluna mais estreita (assenta sempre); a trava sai quando a geometria muda ou
+  alguém pede `forcar`.
+- Com essas seções a conferência de formatos olha o documento inteiro a cada alteração (a coluna de
+  um bloco muda com o texto de cima). Seção só de colunas iguais continua olhando o trecho editado.
+- `GrupoDeColunas.larguras` e `deslocamentos` (vazios nas iguais) e `MapaFolhas.largura_da_pagina`
+  alimentam a pintura (recorte até o meio de cada vão), a régua, os flutuantes, a linha do `w:sep`,
+  `coluna_no_x` (o limite entre colunas é o meio do vão) e a área de notas.
+
+Limites: o parágrafo que atravessa colunas fica na largura da mais estreita; a tabela idem; a área de
+notas usa a coluna mais estreita; seção contínua com colunas no meio da folha segue de fora
+(docs/SPIKES.md, "0.1.35"). O ponto fixo não é único: um bloco que atravessa colunas e fica estreito
+continua estreito mesmo que, largo, coubesse na coluna; isso só custa linhas mais curtas, nunca texto
+fora do vão. Medidas e a tabela de verificações: docs/SPIKES.md, "0.1.40".
+
 ## Política de perda
 
 Cada recurso do `.docx` é exato, aproximado, preservado sem edição (objeto opaco, desde a

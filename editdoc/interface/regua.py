@@ -79,7 +79,9 @@ class Regua(QWidget):
         p = lay.pagina_qt_do_cursor(pos)
         g = lay.mapa.grupo_da_pagina(p)
         valor = None if g is None else (lay.mapa.coluna_da_pagina(p), g.colunas,
-                                        lay.mapa.deslocamento(p), g.largura, g.passo)
+                                        lay.mapa.deslocamento(p), lay.mapa.largura_da_pagina(p),
+                                        tuple(g.deslocamento_da(i) for i in range(g.colunas)),
+                                        tuple(g.largura_da(i) for i in range(g.colunas)))
         self._col_cache = (chave, valor)
         return valor
 
@@ -134,7 +136,8 @@ class Regua(QWidget):
             e = self._painel.mapa().escala
             base = self._x_da_margem()
             for i in range(col[1]):
-                p.fillRect(QRectF(base + i * col[4] * e, 0, col[3] * e, self.height()), COR_CORPO)
+                p.fillRect(QRectF(base + col[4][i] * e, 0, col[5][i] * e, self.height()),
+                           COR_CORPO)
 
         fonte = QFont(p.font())
         fonte.setPointSizeF(7.0)

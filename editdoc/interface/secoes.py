@@ -27,6 +27,7 @@ Documento de uma secao so': nada disso roda; o layout segue o caminho de antes.
 from __future__ import annotations
 
 import bisect
+import time
 from dataclasses import dataclass, field, replace
 
 from PySide6.QtGui import QTextCursor, QTextFormat, QTextTable
@@ -52,6 +53,13 @@ BIT_ANTES = 2
 FOLGA = 0.5
 #: Rodadas de conferencia da pagina em branco (cada uma refaz o layout).
 MAX_RODADAS = 4
+#: Colunas desiguais (0.1.40): a largura de um bloco depende da coluna em que ele cai, que depende
+#: da altura dos blocos de cima (e das larguras deles). Uma rodada acerta os blocos de uma pagina
+#: (o que vem depois so' se ajusta no layout novo): medido, um documento de 42 paginas do Qt assenta
+#: em 47 rodadas e 0,5 s. Passado o orcamento (rodadas ou tempo), a secao que nao assentou fica
+#: na coluna mais estreita, que sempre assenta.
+MAX_RODADAS_COLUNAS = 400
+ORCAMENTO_COLUNAS_S = 1.5
 ONDES = ("cabecalho", "rodape")
 
 
@@ -72,6 +80,8 @@ class InfoSecao:
     colunas: int = 1
     espaco: float = 0.0
     separador: bool = False
+    #: colunas de larguras diferentes que a tela mostra (0.1.40); None = iguais (ou uma so')
+    geometria: mod_secoes.GeometriaColunas | None = None
 
     @property
     def hb(self) -> float:
@@ -84,13 +94,36 @@ class InfoSecao:
     @property
     def largura_fluxo(self) -> float:
         """Largura em que o texto reflui: a do corpo, ou a de uma coluna."""
+        if self.geometria is not None:
+            # A pagina do Qt tem a largura da coluna mais larga; as outras ganham um recuo direito
+            # escondido por bloco (`ConjuntoDeSecoes.conferir_formatos`).
+            return max(self.larguras)
         if self.colunas > 1:
             return mod_secoes.largura_da_coluna(self.largura, self.colunas, self.espaco)
         return self.largura
 
     @property
+    def larguras(self) -> tuple:
+        """Largura de cada coluna (twips): as desiguais encolhidas ao corpo, ou a igual repetida."""
+        if self.geometria is not None:
+            return self.geometria.para_corpo(self.largura)[0]
+        return (self.largura_fluxo,) * max(1, self.colunas)
+
+    @property
+    def largura_minima(self) -> float:
+        """A coluna mais estreita: onde o que atravessa colunas (e as notas) cabe sempre."""
+        return min(self.larguras)
+
+    @property
+    def deslocamentos(self) -> tuple:
+        """A esquerda de cada coluna, a partir da margem esquerda do corpo."""
+        if self.geometria is not None:
+            return self.geometria.deslocamentos(self.largura)
+        return tuple(c * self.passo for c in range(max(1, self.colunas)))
+
+    @property
     def passo(self) -> float:
-        """Distancia (twips) entre a esquerda de uma coluna e a da seguinte."""
+        """Distancia (twips) entre a esquerda de uma coluna e a da seguinte (iguais)."""
         return self.largura_fluxo + self.espaco
 
     def pagina_numerada(self) -> Pagina:
@@ -131,6 +164,9 @@ class ConjuntoDeSecoes:
         self._sujo: list[int] | None = None
         self._blocos = -1
         self._tem_derivados = False
+        #: secoes de colunas desiguais que nao assentaram (0.1.40): todos os blocos na coluna mais
+        #: estreita ate' a geometria mudar (ident da secao)
+        self._travadas: set = set()
         #: contagem de ajustes (os testes olham)
         self.ajustes = 0
         layout.doc.contentsChange.connect(self._mudou)
@@ -148,6 +184,10 @@ class ConjuntoDeSecoes:
         return len(self.lista) > 1 or self._com_colunas
 
     _com_colunas = False
+
+    def com_desiguais(self) -> bool:
+        """Alguma secao mostra colunas de larguras diferentes (0.1.40)."""
+        return any(info.geometria is not None for info in self.lista)
 
     def colunas(self) -> bool:
         """Alguma secao mostra colunas (passo 2)."""
@@ -225,11 +265,17 @@ class ConjuntoDeSecoes:
         cols = [fx_secoes.colunas_iguais(info.secao.original or info.secao.extras)
                 for info in lista]
         na_tela = mod_secoes.colunas_na_tela(
-            [(info.secao.tipo, info.pagina, c[:2] if c is not None else None)
+            [(info.secao.tipo, info.pagina,
+              c[:2] if c is not None else info.secao.geometria)
              for info, c in zip(lista, cols)])
         for info, c, mostra in zip(lista, cols, na_tela):
-            if mostra:
+            if not mostra:
+                continue
+            if c is not None:
                 info.colunas, info.espaco, info.separador = int(c[0]), float(c[1]), bool(c[2])
+            else:  # larguras diferentes (0.1.40)
+                geo = info.secao.geometria
+                info.geometria, info.colunas, info.separador = geo, geo.n, geo.linha
         self._com_colunas = any(info.colunas > 1 for info in lista)
         for i, info in enumerate(lista):
             largura = info.pagina.corpo_largura_tw()
@@ -262,7 +308,8 @@ class ConjuntoDeSecoes:
         self.lista = lista
         assinatura = tuple((info.ident, info.pagina, info.efetiva,
                             tuple(sorted(info.topos.items())),
-                            (info.colunas, info.espaco, info.separador)) for info in lista)
+                            (info.colunas, info.espaco, info.separador, info.geometria))
+                           for info in lista)
         mudou = assinatura != self._assinatura
         self._assinatura = assinatura
         self._efetivas = {}
@@ -374,8 +421,11 @@ class ConjuntoDeSecoes:
             if i + 1 in self._branco and n > 1:
                 n -= 1  # a pagina em branco (evenPage/oddPage) e' uma folha, nao uma coluna
             if n > 0:
-                grupos.append(GrupoDeColunas(comecos[i], n, info.colunas, info.passo,
-                                             info.largura_fluxo, info.separador))
+                desiguais = info.geometria is not None
+                grupos.append(GrupoDeColunas(
+                    comecos[i], n, info.colunas, info.passo, info.largura_fluxo, info.separador,
+                    larguras=tuple(info.larguras) if desiguais else (),
+                    deslocamentos=tuple(info.deslocamentos) if desiguais else ()))
         if lay.mapa.definir_grupos(grupos):
             self.geracao += 1
             self._efetivas = {}
@@ -501,7 +551,8 @@ class ConjuntoDeSecoes:
         if not self.multiplas() and not self._tem_derivados:
             self._conferido = estrutura
             return False
-        tudo = forcar or self._conferido is None or estrutura[1:] != self._conferido[1:] \
+        tudo = forcar or self.com_desiguais() or self._conferido is None \
+            or estrutura[1:] != self._conferido[1:] \
             or len(estrutura[0]) != len(self._conferido[0]) \
             or [i for i, _p in estrutura[0]] != [i for i, _p in self._conferido[0]]
         self._conferido = estrutura
@@ -521,7 +572,7 @@ class ConjuntoDeSecoes:
                 if inicio is not None:
                     branco.add(inicio)
         if tudo:
-            unidades = self._unidades()
+            unidades = list(self._unidades())
         else:
             # O trecho editado e os paragrafos das quebras (a quebra pode ter mudado de bloco).
             alvo = {doc.findBlock(p).position() for p in posicoes}
@@ -537,6 +588,7 @@ class ConjuntoDeSecoes:
         mudancas = []
         tem = self._tem_derivados if not tudo else False
         multiplas = self.multiplas()
+        simuladas = self._simular_larguras(unidades, posicoes, W) if self.com_desiguais() else {}
         for inicio, bloco, tabela in unidades:
             fmt = tabela.format() if tabela is not None else bloco.blockFormat()
             bits = _bits(fmt)
@@ -549,7 +601,11 @@ class ConjuntoDeSecoes:
                 quer |= BIT_ANTES
             if bloco is not None and info.colunas > 1:
                 quer |= self._quebra_de_coluna(bloco)
-            extra = max(0.0, W - self._desvio() - info.largura_fluxo) if multiplas else 0.0
+            if info.geometria is not None:
+                largura = simuladas.get(inicio, info.larguras[0])
+                extra = max(0.0, W - self._desvio() - largura)
+            else:
+                extra = max(0.0, W - self._desvio() - info.largura_fluxo) if multiplas else 0.0
             atual = pq_estilos.recuo_secao(fmt)
             if atual is None:
                 recuo_ok = extra < FOLGA
@@ -586,6 +642,75 @@ class ConjuntoDeSecoes:
         self._sujo = None
         self.ajustes += 1
         return True
+
+    def _simular_larguras(self, unidades, posicoes, W: float) -> dict:
+        """{posicao da unidade: largura (twips)} das unidades das secoes de colunas desiguais
+        (0.1.40). O Qt tem uma largura so' por bloco: vale a da coluna onde ele COMECA; o que
+        atravessa colunas usa a mais estreita das que toca (a linha que ficasse numa coluna mais
+        estreita passaria do vao).
+
+        A coluna de um bloco depende da altura dos blocos de cima, que depende da largura deles.
+        Medido: escolher a largura pela posicao do layout de agora precisa de uma rodada por
+        pagina (e erra e volta: 100 a 200 rodadas por tecla num documento de 40 paginas). Aqui a
+        posicao de cada bloco e' a de agora MAIS o que os blocos de cima vao mudar de altura ao
+        trocar de largura (as linhas escalam com a largura disponivel; tabela nao muda), uma
+        passada so'. O layout seguinte confere, e o que errou (viuva, manter com o proximo, a
+        linha que nao coube no pe') se acerta em uma ou duas rodadas.
+
+        Sem o grupo de colunas no mapa (primeira conta) vale a primeira coluna."""
+        lay = self.layout
+        mapa = lay.mapa
+        dl = lay.doc.documentLayout()
+        base = W - self._desvio()
+        hb = float(mapa.hb)
+        saida: dict = {}
+        atual = None  # (indice da secao, grupo, deslocamento acumulado)
+        for inicio, bloco, tabela in unidades:
+            info = self.lista[min(bisect.bisect_left(posicoes, inicio), len(self.lista) - 1)]
+            if info.geometria is None:
+                atual = None
+                continue
+            larguras = info.larguras
+            if info.ident in self._travadas:
+                saida[inicio] = min(larguras)
+                continue
+            r = dl.frameBoundingRect(tabela) if tabela is not None else dl.blockBoundingRect(bloco)
+            altura = max(1.0, r.height())
+            if atual is None or atual[0] is not info:
+                grupo = mapa.grupo_da_pagina(mapa.pagina_de_y(r.top(), 1e-6))
+                if grupo is not None and grupo.colunas != len(larguras):
+                    grupo = None
+                atual = [info, grupo, 0.0]
+            grupo = atual[1]
+            if grupo is None:
+                saida[inicio] = larguras[0]
+                continue
+            fmt = tabela.format() if tabela is not None else bloco.blockFormat()
+            recuo = pq_estilos.recuo_secao(fmt)
+            w_agora = base - (recuo[0] if recuo is not None else 0.0)
+            n = bloco.layout().lineCount() if bloco is not None else 0
+
+            def altura_em(w: float) -> float:
+                if n < 1 or abs(w - w_agora) < 1.0:
+                    return altura
+                linhas = max(1, round(n * w_agora / w))
+                return altura * linhas / n
+
+            topo = r.top() + atual[2]
+            p0 = mapa.pagina_de_y(topo, 1e-6)
+            largura = larguras[(p0 - grupo.pagina) % grupo.colunas]
+            for _ in range(2):
+                h = altura_em(largura)
+                p1 = mapa.pagina_de_y(max(topo, topo + h - 1.0), 1e-6)
+                cols = {(p - grupo.pagina) % grupo.colunas
+                        for p in range(p0, min(p1, p0 + grupo.colunas - 1) + 1)}
+                novo = min(larguras[c] for c in cols)
+                if abs(novo - largura) < 1.0:
+                    break
+                largura = novo
+            saida[inicio] = largura
+            atual[2] += altura_em(largura) - altura
+        return saida
 
     @staticmethod
     def _quebra_de_coluna(bloco) -> int:
@@ -694,11 +819,28 @@ class ConjuntoDeSecoes:
             mudou_geo = self.calcular(forcar)
             if mudou_geo:
                 self.layout.aplicar_dimensoes()
-            for rodada in range(MAX_RODADAS):
-                self.conferir_formatos(forcar=forcar or mudou_geo or rodada > 0)
+            if mudou_geo or forcar:
+                self._travadas.clear()
+            desiguais = self.com_desiguais()
+            limite = MAX_RODADAS_COLUNAS if desiguais else MAX_RODADAS
+            inicio = time.perf_counter()
+            mudou_fmt = False
+            for rodada in range(limite):
+                mudou_fmt = self.conferir_formatos(forcar=forcar or mudou_geo or rodada > 0)
                 self.mapear()
-                if not self.conferir_branco():
+                mudou_branco = self.conferir_branco()
+                if not mudou_branco and not (mudou_fmt and desiguais):
                     break
+                if desiguais and mudou_fmt and time.perf_counter() - inicio > ORCAMENTO_COLUNAS_S:
+                    limite = 0  # estourou o tempo: cai no ramo `else` abaixo
+                    break
+            else:
+                limite = 0
+            if desiguais and mudou_fmt and limite == 0:
+                # Nao assentou: coluna mais estreita (assenta sempre, as larguras nao mudam).
+                self._travadas |= {i.ident for i in self.lista if i.geometria is not None}
+                self.conferir_formatos(forcar=True)
+                self.mapear()
             self.layout.notas.separar_ajustes()
         except Exception:  # noqa: BLE001 - as secoes nao podem derrubar a pintura
             log.exception("secoes")
