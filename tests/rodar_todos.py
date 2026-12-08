@@ -68,6 +68,8 @@ SUITES = [
      "arquivos hostis viram ErroDocx com codigo, em menos de 2 s"),
     ("teste_endurecimento.py",
      "0.1.39: zip corrompido, atributos e elementos demais, destino hostil, temporario plantado, abrir sem custo quadratico, mini-fuzz"),
+    ("teste_odt.py",
+     "0.1.42: exportar e abrir OpenDocument (.odt): pacote ODF 1.3, ida e volta, avisos, .odt hostil, janela"),
     ("teste_documento.py",
      "janelas: abrir, editar, salvar, perda, falha de gravacao, recentes"),
     ("teste_paginas.py",

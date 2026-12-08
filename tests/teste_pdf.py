@@ -303,7 +303,8 @@ def testar_janela(tmp: pathlib.Path) -> None:
     janela = _janela(fx.documento_m7(), str(tmp / "relatorio.docx"))
     total = janela.painel.total_de_paginas()
     nomes = [a.text() for a in janela.botao_arquivo.menu_exportar().actions()]
-    checa_igual(nomes, ["PDF...", "Texto sem formatação (.txt)..."], "submenu Exportar")
+    checa_igual(nomes, ["PDF...", "OpenDocument (.odt)...", "Texto sem formatação (.txt)..."],
+                "submenu Exportar")
     textos_menu = [a.text() for a in janela.botao_arquivo.menu().actions()]
     checa("Imprimir..." in textos_menu and "Visualizar impressão" in textos_menu,
           "Imprimir e Visualizar impressao no menu Arquivo")

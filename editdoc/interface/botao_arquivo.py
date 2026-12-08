@@ -41,7 +41,7 @@ class BotaoArquivo(QToolButton):
         menu.addMenu(self._menu_recentes)
         menu.addSeparator()
         self._menu_exportar = QMenu("Exportar", menu)
-        for id_ in ("exportar_pdf", "exportar_txt"):
+        for id_ in ("exportar_pdf", "exportar_odt", "exportar_txt"):
             self._menu_exportar.addAction(comandos.acao(id_))
         menu.addMenu(self._menu_exportar)
         for id_ in ("imprimir", "visualizar_impressao"):

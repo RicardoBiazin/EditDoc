@@ -26,6 +26,7 @@ from editdoc.armazenamento import gravacao
 from editdoc.formato_docx import leitor
 from editdoc.formato_docx.avisos import Aviso
 from editdoc.formato_docx.erros import ErroDocx
+from editdoc.formato_odt import leitor as leitor_odt
 from editdoc.interface import dialogos_modais, tema
 from editdoc.interface.dialogo_recuperacao import DialogoRecuperacao
 from editdoc.interface.janela_principal import JanelaPrincipal
@@ -41,6 +42,9 @@ _MENSAGENS_DE_EXTENSAO = {
     ".docm": ("Arquivos com macros (.docm) não são abertos. Abra no Word e salve como "
               ".docx; as macros não são copiadas."),
     ".dotx": "Modelos (.dotx) não são abertos. Abra no Word e salve como .docx.",
+    ".ott": "Modelos do OpenDocument (.ott) não são abertos. Abra no LibreOffice e salve como .odt.",
+    ".fodt": ("O OpenDocument em um só arquivo XML (.fodt) não é aberto. Abra no LibreOffice e "
+              "salve como .odt."),
 }
 
 
@@ -100,7 +104,7 @@ class GerenteDeJanelas(QObject):
         return janela
 
     def abrir(self, caminho: str) -> JanelaPrincipal | None:
-        """Abre o .docx em uma janela nova, ou traz a que ja o mostra. None se recusou."""
+        """Abre o .docx (ou o .odt, convertido) numa janela nova, ou traz a que ja o mostra."""
         if not caminho_aceitavel(caminho):
             dialogos_modais.avisar(self._pai_dos_dialogos(), "Abrir documento",
                                    "O caminho do arquivo não é válido.")
@@ -117,10 +121,10 @@ class GerenteDeJanelas(QObject):
 
         pai = self._pai_dos_dialogos()
         extensao = alvo.suffix.lower()
-        if extensao != ".docx":
+        if extensao not in (".docx", ".odt"):
             texto = _MENSAGENS_DE_EXTENSAO.get(
                 extensao,
-                f"O EditDoc abre apenas arquivos .docx nesta versão. \"{alvo.name}\" não é um deles.")
+                f"O EditDoc abre apenas arquivos .docx e .odt. \"{alvo.name}\" não é um deles.")
             dialogos_modais.avisar(pai, "Abrir documento", texto)
             return None
         if not alvo.is_file():
@@ -141,14 +145,17 @@ class GerenteDeJanelas(QObject):
                 return None
 
         try:
-            modelo, avisos = leitor.ler(str(alvo))
+            modelo, avisos = (leitor_odt if extensao == ".odt" else leitor).ler(str(alvo))
         except ErroDocx as erro:
             log.warning("arquivo recusado: %s", erro.codigo)
             dialogos_modais.avisar(pai, "Abrir documento", erro.mensagem)
             return None
 
         janela = self._criar()
-        janela.carregar(modelo, avisos, alvo)
+        if extensao == ".odt":
+            janela.carregar_importado(modelo, avisos, alvo)
+        else:
+            janela.carregar(modelo, avisos, alvo)
         try:
             configuracao.registrar_recente(str(alvo))
         except OSError:

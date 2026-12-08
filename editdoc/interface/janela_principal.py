@@ -149,6 +149,7 @@ class JanelaPrincipal(QMainWindow):
                                      "imprimir": self.imprimir,
                                      "visualizar_impressao": self.visualizar_impressao,
                                      "exportar_pdf": self.exportar_pdf,
+                                     "exportar_odt": self.exportar_odt,
                                      "exportar_txt": self.exportar_txt,
                                      "opcoes": self.opcoes,
                                      "recuperar": self._recuperar,
@@ -404,6 +405,15 @@ class JanelaPrincipal(QMainWindow):
         self.recuperacao.sessao = sessao
         self.recuperacao.alteracoes = 0
         self.painel.documento_corpo().setModified(True)
+        self._atualizar_titulo()
+
+    def carregar_importado(self, modelo: Documento, avisos: list[Aviso],
+                           origem: pathlib.Path) -> None:
+        """Poe na janela um .odt convertido (0.1.42): sem caminho, para o Salvar perguntar onde
+        gravar o .docx. O .odt de origem nunca e' o alvo de um Salvar."""
+        self.carregar(modelo, avisos, None)
+        self._nome_recuperado = f"{origem.stem} (importado de .odt)"
+        self._original_recuperado = str(origem.with_suffix(".docx"))
         self._atualizar_titulo()
 
     # -- estilos e exibir (M6) ------------------------------------------------
@@ -1359,6 +1369,55 @@ class JanelaPrincipal(QMainWindow):
         if opcoes.abrir and not impressao.abrir_arquivo(alvo):
             dialogos_modais.avisar(self, "Exportar PDF", "O PDF foi gravado, mas o Windows não "
                                    "abriu um leitor de PDF para ele.")
+        return True
+
+    def exportar_odt(self) -> bool:
+        """Arquivo > Exportar > OpenDocument (.odt): o documento da tela num .odt (0.1.42).
+
+        O .odt e' uma copia: o documento continua aberto, com o mesmo caminho. O que o formato
+        nao leva (comentarios, revisoes, caixas...) vem num aviso depois de gravar.
+        """
+        from editdoc.formato_odt import escritor as odt_escritor
+        from editdoc.formato_odt import leitor as odt_leitor
+
+        destino = dialogos_modais.pedir_salvar_odt(self, self._sugestao(".odt"))
+        if not destino:
+            return False
+        alvo = pathlib.Path(destino)
+        try:
+            dados, avisos = odt_escritor.escrever(self._modelo_atual())
+        except ErroDocx as erro:
+            log.error("montagem do .odt falhou: %s", erro)
+            dialogos_modais.avisar(self, "Exportar OpenDocument", "Não foi possível montar o "
+                                   "arquivo .odt: o documento tem uma estrutura que o EditDoc "
+                                   "não consegue gravar nesse formato.")
+            return False
+        try:
+            # A releitura antes da troca: um .odt que o proprio EditDoc nao abre nao substitui nada.
+            gravacao.gravar_bytes(alvo, dados, conferir=odt_leitor.ler)
+        except (gravacao.SemEspaco, gravacao.FalhaNaTroca, gravacao.DestinoInvalido) as erro:
+            dialogos_modais.avisar(self, "Exportar OpenDocument", str(erro))
+            return False
+        except ErroDocx as erro:
+            log.error("o .odt gravado nao pode ser relido: %s", erro)
+            dialogos_modais.avisar(self, "Exportar OpenDocument", "O arquivo .odt gerado não "
+                                   "passou na conferência e não foi gravado. Um arquivo que já "
+                                   "existia NÃO foi alterado.")
+            return False
+        except OSError as erro:
+            log.error("exportacao de .odt para %s falhou: %s", alvo, erro)
+            dialogos_modais.avisar(self, "Exportar OpenDocument", "Não foi possível gravar o "
+                                   "arquivo. Verifique se ele não está aberto em outro programa e "
+                                   "se há espaço em disco. Um arquivo que já existia NÃO foi "
+                                   "alterado.")
+            return False
+        self.statusBar().showMessage(f"OpenDocument exportado: {alvo.name}", 6000)
+        if avisos:
+            dialogos_modais.mostrar_detalhes(
+                self, "Exportar OpenDocument",
+                f"\"{alvo.name}\" foi gravado, mas o formato OpenDocument não leva tudo:"
+                + "".join(f"\n\n- {a.texto}" if i == 0 else f"\n- {a.texto}"
+                          for i, a in enumerate(avisos)))
         return True
 
     def exportar_txt(self) -> bool:
