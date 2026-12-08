@@ -1,3 +1,71 @@
+## 0.1.42 - 2026-12-08
+
+Quatro frentes, desenvolvidas em paralelo em branches separadas (`tabela_layout`, `mala_direta`, `odt`,
+`busca2`) e reunidas aqui.
+
+### Aba "Layout da Tabela" e propriedades de tabela
+
+Aba contextual que só aparece com o cursor numa tabela e volta à aba anterior ao sair (Alt+T). Reúne
+os comandos de tabela que já existiam e acrescenta: o diálogo **Propriedades da tabela** (Tabela:
+largura preferida em cm ou %, alinhamento, recuo, largura fixa, margens padrão das células; Linha:
+altura "pelo menos" ou "exata", `w:cantSplit`, repetir como cabeçalho; Coluna: largura; Texto
+alternativo: `w:tblCaption` e `w:tblDescription`), **Autoajuste** (ao conteúdo, à janela, largura
+fixa), **Distribuir** colunas e linhas, **bordas e sombreamento** da seleção e **Ordenar** por coluna
+(texto ou número, crescente ou decrescente; recusa tabela com mescla, controle de alterações ligado,
+revisões pendentes ou menos de 2 linhas). Cada comando é um passo de desfazer e salvar e reabrir não
+muda o c14n. Limites: as mudanças não são rastreadas (sem `w:tblPrChange`, `w:trPrChange`,
+`w:tcPrChange`); o autoajuste ao conteúdo estima pela métrica da fonte a 96 dpi; distribuir linhas
+grava "pelo menos"; sem quebra de texto ao redor da tabela. Prova: `tests/teste_tabela_layout.py`
+(358 verificações).
+
+### Mala direta (aba Correspondências)
+
+Aba entre Referências e Revisão. **Selecionar fonte de dados** lê CSV (`;`, `,`, tabulação, `|` ou
+`sep=;`; UTF-8 com ou sem BOM, UTF-16 com BOM, cp1252) ou a primeira planilha de um `.xlsx` (só
+valores, `zipfile` + `lxml`, sem dependência nova; `.xls`, `.xlsm`, `.xlsb` e `.ods` são recusados). A
+fonte é dado, nunca código: o valor entra como texto de run e nunca vira campo. Limites: 64 MB, 100
+mil registros, 256 campos, 1 MB por célula. **Inserir campo de mesclagem** põe `MERGEFIELD Nome \*
+MERGEFORMAT`; os de arquivo do Word, `NEXT` e `IF` voltam como vieram. **Visualizar resultados** abre
+uma janela à parte (o documento não muda) com navegação entre registros. **Concluir e mesclar >
+Editar documentos individuais** gera um documento novo, sem salvar, com uma cópia do corpo por registro
+e quebra de página entre elas (todos, o atual ou um intervalo; até 2000 registros e 50 000 parágrafos);
+**Mesclar e exportar PDF** faz o mesmo e abre o Exportar PDF. Limites: `NEXT`, `IF`, `SKIPIF`, `SET`,
+`ASK` e `FILLIN` não são avaliados; campo em cabeçalho, rodapé ou caixa não é trocado; comentários e
+notas do modelo não vão para as cópias; número de planilha sai como guardado e data como `dd/mm/aaaa`.
+Prova: `tests/teste_mala_direta.py` (242 verificações).
+
+### OpenDocument (.odt): exportar e abrir
+
+**Arquivo > Exportar > OpenDocument (.odt)** grava o documento em ODF 1.3 e o **Abrir** aceita `.odt`
+(`associar.ps1 .docx .odt` associa a extensão). Só `zipfile` e `lxml`, sem dependência nova. Leva
+parágrafos, estilos, formatação, listas, tabelas com mescla, imagens na linha, links, notas, cabeçalho
+e rodapé, número de página, papel e margens; o que o formato não leva (comentários, alterações
+controladas, caixas, formas, gráficos, equações, imagens flutuantes, outros campos, seções e colunas)
+vem num aviso depois de gravar. O arquivo é relido antes da troca atômica. O `.odt` aberto é convertido
+e fica **sem caminho**: Salvar pede o `.docx` e o original nunca é alterado; o que não converteu vira
+aviso. Um `.odt` de terceiros é dado, não código: macros só avisam, DOCTYPE é recusado, imagem ou link
+para arquivo local ou rede nunca é lido, e valem os limites da 0.1.39. `.ott`, `.fodt` e arquivo
+criptografado são recusados com mensagem própria. Limites: a ida e volta não é idêntica byte a byte; a
+saída nunca foi aberta no LibreOffice (não há nessa máquina). Prova: `tests/teste_odt.py` (168
+verificações).
+
+### Localizar avançado, Ir para e Contar palavras
+
+**Localizar e substituir**: expressão regular (módulo `re`, com filtro contra backtracking, prazo de 2 s
+ao localizar e 6 s ao substituir tudo, e mensagem em português para regex inválida), grupos `\1` no
+substituto, `^p ^t ^l ^^ ^# ^$` nos dois campos, **Destacar todas** (só na tela, com "n de N"),
+**Substituir tudo** num único passo de desfazer por documento (até 20 000 trocas) e **Em todo o
+documento** (corpo, cabeçalhos, rodapés e notas). A busca passou a ser própria, sobre os blocos (o
+`QTextDocument.find` não serve mais); `^p` não atravessa célula nem tabela. **Ir para** (Ctrl+G):
+página, parágrafo, linha, título, nota de rodapé e de fim, comentário, marcador e tabela. **Contar
+palavras** (aba Revisão e barra de status): páginas, palavras, caracteres com e sem espaços,
+parágrafos e linhas, com notas e caixas opcionais e leitura da seleção. Limites: o filtro de regex é
+heurístico; a busca para trás não acha casamentos sobrepostos; casamento com marcas, objetos ou
+âncoras de comentário é ignorado; a contagem não inclui cabeçalho nem rodapé. Prova:
+`tests/teste_busca_avancada.py` (174) e `tests/teste_estatisticas.py` (38).
+
+Não foi aberto no Word nem no LibreOffice.
+
 ## 0.1.41 - 2026-12-07
 
 Quatro frentes, desenvolvidas em paralelo em branches separadas (`indice`, `lista`, `celulas`,

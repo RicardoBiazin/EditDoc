@@ -229,6 +229,18 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **Layout da Tabela** (0.1.42): aba contextual (só com o cursor numa tabela, Alt+T) com Propriedades
+  da tabela (largura, alinhamento, recuo, margens das células, altura e quebra de linha, repetir
+  cabeçalho, largura da coluna, texto alternativo), Autoajuste, Distribuir colunas e linhas, bordas e
+  sombreamento e Ordenar por coluna.
+- **Mala direta** (0.1.42, aba Correspondências): fonte de dados CSV ou `.xlsx`, campo de mesclagem
+  (`MERGEFIELD`), Visualizar resultados (janela à parte) e Concluir e mesclar > Editar documentos
+  individuais (documento novo, uma cópia por registro) ou Mesclar e exportar PDF.
+- **OpenDocument** (0.1.42): Arquivo > Exportar > OpenDocument (.odt) e Arquivo > Abrir aceita `.odt`
+  (convertido e sem nome: Salvar grava um `.docx` novo; o `.odt` não é alterado).
+- **Localizar avançado** (0.1.42): expressão regular, `^p ^t ^l`, Destacar todas, Substituir tudo num
+  passo de desfazer, busca em todo o documento (corpo, cabeçalho, rodapé, notas), **Ir para** (Ctrl+G)
+  e **Contar palavras** (aba Revisão e barra de status).
 - **Índice remissivo** (0.1.41): **Referências > Índice > Marcar entrada** (Alt+Shift+X) insere o
   campo `XE` oculto (entrada, subentrada `Principal:Sub`, negrito, itálico, referência cruzada);
   **Inserir índice** e **Atualizar índice** geram o `INDEX` (letras, ordem alfabética, subentradas,
@@ -371,6 +383,7 @@ Requer Windows 10 ou 11, 64 bits.
 | Novo comentário | Ctrl+Alt+M |
 | Controlar alterações (ligar e desligar) | Ctrl+Shift+E |
 | Ortografia: ir ao próximo erro e ver as sugestões | F7 |
+| Ir para (página, título, nota, comentário...) | Ctrl+G |
 | Atualizar campos (legendas, referências cruzadas, páginas citadas) | F9 |
 | Inserir nota de rodapé, nota de fim | Alt+Ctrl+F, Alt+Ctrl+D |
 | Sair da edição da nota | Esc |
@@ -551,9 +564,9 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   objeto (a barra de status avisa); uma nota de rodapé ou um comentário **dentro** de uma
   caixa de texto perdem a referência ao salvar (com aviso), porque o EditDoc não os lê dali. A lista numerada dentro da caixa volta (desde a 0.1.4).
 - Fora desta versão: revisão com controle de alterações,
-  mala direta, editar equações e formas (elas são
-  preservadas, não editadas; o texto das caixas de texto se edita desde a 0.1.5), seção contínua com colunas na tela (preservada no arquivo), `.doc`, RTF,
-  ODT e macros (nunca).
+  editar equações e formas (elas são
+  preservadas, não editadas; o texto das caixas de texto se edita desde a 0.1.5), seção contínua com colunas na tela (preservada no arquivo), `.doc`, RTF
+  e macros (nunca).
 - Ortografia: são verificados o corpo, o cabeçalho, o rodapé, as notas e o texto de uma caixa de
   texto aberta para edição; o texto de caixa que não está aberta e a caixa só de leitura não são
   verificados (o F7 do corpo não entra nas caixas), e só a ortografia: não há gramática. O corretor
@@ -563,6 +576,32 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   mesmo, a menos que detecte o idioma sozinho): escolha o idioma em Arquivo > Opções. Um parágrafo
   com mais de 30 mil caracteres não é verificado, em nenhuma parte. Cabeçalho ou rodapé que não
   aparece em folha nenhuma tem o texto verificado, mas o F7 não o alcança.
+- Layout da Tabela (0.1.42): as mudanças de propriedade da tabela, da linha e da célula não são
+  rastreadas; Ordenar recusa tabela com mescla, controle de alterações ligado, revisões pendentes ou
+  menos de 2 linhas; o autoajuste ao conteúdo estima pela métrica da fonte a 96 dpi (não é idêntico
+  ao do Word); distribuir linhas grava "pelo menos"; não há quebra de texto ao redor da tabela.
+- Mala direta (0.1.42): a fonte é dado e nunca é executada (fórmulas, macros e conexões não são lidas;
+  `.xls`, `.xlsm`, `.xlsb` e `.ods` são recusados: salve como `.xlsx` ou CSV). Limites: 64 MB, 100 mil
+  registros, 256 campos, 1 MB por célula; 2000 registros por mesclagem (use um intervalo) e 50 mil
+  parágrafos no resultado. Só o corpo recebe a mesclagem (cabeçalho, rodapé, notas e caixas não).
+  `NEXT`, `IF`, `SKIPIF`, `SET`, `ASK` e `FILLIN` ficam como campos, sem avaliar. Comentários e notas
+  do modelo não vão para os documentos mesclados. Número de planilha sai como guardado, sem moeda
+  nem porcentagem. "Visualizar resultados" é uma janela de texto sem formatação.
+- OpenDocument (0.1.42): exportar não leva comentários, alterações controladas (saem como aceitas),
+  caixas de texto, formas, gráficos, equações, imagens flutuantes, campos além do número de página,
+  seções e colunas (cada caso vira aviso depois de gravar). Abrir não converte caixas, formas, objetos
+  incorporados, imagens vinculadas, comentários, índices e campos como no original (comentários e
+  formas somem, índices e campos viram texto fixo); alterações controladas são aceitas; modelo `.ott`,
+  planilha, `.fodt` e arquivo criptografado não abrem; macros nunca. A ida e volta `.docx` -> `.odt` ->
+  `.docx` mantém texto e formatação, não os bytes (bordas por célula, espaçamento zerado dentro de
+  tabela, marcador Symbol vira "•"). A saída nunca foi aberta no LibreOffice. O mesmo `.odt` aberto duas
+  vezes abre duas janelas.
+- Localizar avançado (0.1.42): o filtro contra backtracking da expressão regular é uma heurística (o
+  `re` não se interrompe no meio de uma chamada); a busca para trás não acha casamentos sobrepostos;
+  casamento com marcas, objetos ou âncoras de comentário é ignorado; Substituir tudo troca até
+  20 000 vezes (acima disso nada é trocado) e, em "Em todo o documento", cada parte tem o seu desfazer;
+  Ir para nota de rodapé leva à referência no corpo; a contagem de palavras não inclui cabeçalho nem
+  rodapé e a de linhas vem do layout.
 - Índice remissivo (0.1.41): só o texto do corpo entra (um `XE` em cabeçalho, rodapé, nota ou caixa
   não é contado) e não há "Marcar tudo". O `XE` fica como dois colchetes finos na tela (não saem na
   impressão nem no PDF) e se apaga selecionando o trecho. O formato é o "Do modelo" do Word (entrada,
