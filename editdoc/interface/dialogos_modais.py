@@ -17,6 +17,9 @@ from editdoc import APP
 from editdoc.modelo.pagina import CORPO_MINIMO_TW, TWIPS_POR_CM, Pagina
 
 FILTRO_DOCX = "Documento Word (*.docx)"
+FILTRO_ODT = "Documento OpenDocument (*.odt)"
+#: Abrir aceita os dois formatos (0.1.42); o primeiro filtro mostra os dois juntos.
+FILTRO_ABRIR = "Documentos (*.docx *.odt);;" + FILTRO_DOCX + ";;" + FILTRO_ODT
 EXTENSAO = ".docx"
 FILTRO_IMAGEM = "Imagens (*.png *.jpg *.jpeg *.gif *.bmp)"
 #: Maior lado de imagem no dialogo de tamanho, em cm (o maior papel tem 176 cm).
@@ -33,7 +36,7 @@ def _caixa(pai: QWidget | None, titulo: str, texto: str,
 
 
 def pedir_abrir_arquivo(pai: QWidget | None) -> str | None:
-    caminho, _filtro = QFileDialog.getOpenFileName(pai, "Abrir documento", "", FILTRO_DOCX)
+    caminho, _filtro = QFileDialog.getOpenFileName(pai, "Abrir documento", "", FILTRO_ABRIR)
     return caminho or None
 
 
@@ -405,6 +408,12 @@ def pedir_salvar_pdf(pai: QWidget | None, sugestao: str) -> str | None:
 def pedir_salvar_txt(pai: QWidget | None, sugestao: str) -> str | None:
     caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar texto", sugestao, FILTRO_TXT)
     return _com_extensao(caminho, ".txt") if caminho else None
+
+
+def pedir_salvar_odt(pai: QWidget | None, sugestao: str) -> str | None:
+    caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar OpenDocument", sugestao,
+                                                   FILTRO_ODT)
+    return _com_extensao(caminho, ".odt") if caminho else None
 
 
 def pedir_impressao(pai: QWidget | None, impressora, total: int, atual: int) -> bool:

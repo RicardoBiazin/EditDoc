@@ -45,6 +45,8 @@ DEFINICOES = (
     Definicao("visualizar_impressao", "Visualizar impressão", ("Ctrl+F2",),
               dica="Ver as páginas como serão impressas"),
     Definicao("exportar_pdf", "PDF...", (), dica="Exportar o documento como PDF"),
+    Definicao("exportar_odt", "OpenDocument (.odt)...", (),
+              dica="Exportar o documento como OpenDocument (LibreOffice)"),
     Definicao("exportar_txt", "Texto sem formatação (.txt)...", (),
               dica="Exportar só o texto do documento"),
     # Recursos que o documento tem e o EditDoc nao edita (0.1.19): a faixa so' mostra a perda.
@@ -448,7 +450,8 @@ FORMATACAO_RASTREADA = {
 
 #: Comandos de arquivo: quem os executa e' a janela. Ver `ao_arquivo` em Comandos.
 ARQUIVO = ("novo", "abrir", "salvar", "salvar_como", "fechar", "imprimir",
-           "visualizar_impressao", "exportar_pdf", "exportar_txt", "objetos_preservados",
+           "visualizar_impressao", "exportar_pdf", "exportar_odt", "exportar_txt",
+           "objetos_preservados",
            "opcoes", "recuperar")
 
 

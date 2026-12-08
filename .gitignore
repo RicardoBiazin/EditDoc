@@ -25,6 +25,8 @@ secrets*
 # publicas, geradas por codigo ou de dominio publico, sao liberadas abaixo.
 *.docx
 *.dotx
+*.odt
+*.ott
 *.pdf
 !tests/fixtures/publicos/*.docx
 

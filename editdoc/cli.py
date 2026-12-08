@@ -29,7 +29,7 @@ DISPOSITIVOS = frozenset(
     + [f"com{n}" for n in range(1, 10)]
     + [f"lpt{n}" for n in range(1, 10)])
 
-AJUDA = """EditDoc -- editor de documentos .docx.
+AJUDA = """EditDoc -- editor de documentos .docx (abre também .odt).
 
     EditDoc [arquivo ...]
 
