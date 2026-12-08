@@ -128,6 +128,10 @@ causou defeito.
   (CSV e `.xlsx`), `formato_docx/mala_direta.py`, `edicao/mala_direta.py`,
   `interface/mala_direta_janela.py`, `interface/dialogo_mala_direta.py`, `Faixa._montar_correspondencias`,
   `GerenteDeJanelas.novo_com_modelo`; testes em `tests/teste_mala_direta.py`.
+- Modelos, propriedades e protecao (0.1.43): `modelo/modelos_prontos.py`, `armazenamento/modelos.py`,
+  `formato_docx/metadados.py`, `formato_docx/protecao.py`, `modelo/protecao.py`,
+  `interface/protecao_janela.py`, `interface/barra_protecao.py`, `interface/dialogo_modelos.py`,
+  `interface/dialogo_informacoes.py`; testes em `tests/teste_modelos.py` e `tests/teste_protecao.py`.
 - Sumario (branch `sumario`): `modelo/sumario.py` (opcoes do TOC, linhas, sem Qt) e
   `edicao/sumario.py` (achar o campo pelas marcas, titulos pelo nivel do bloco, marcadores `_Toc`,
   inserir, atualizar, numeros pela pagina do PAGE); testes em `tests/teste_sumario.py`.
@@ -475,3 +479,14 @@ Testar uma tecla é apertar a tecla (`QTest.keyClick`), não chamar o método.
 | mesclar | Cada cópia é `deepcopy` do corpo normalizado; marcador repetido ganha `_N` (nome é único no documento); comentário e nota não vão (id repetido); `NEXT`/`IF` ficam como campo, sem avaliar. Corpo que começa por tabela leva um parágrafo vazio com a quebra de página (`quebra_antes` só existe em parágrafo). |
 | Visualizar resultados | Não troca o texto do campo no `QTextDocument`: o resultado é texto editável entre as marcas, e trocá-lo por registro poria o desfazer, o "alterado" e o arquivo salvo em risco. A janela mostra `mesclagem.previa` do modelo atual; o documento fica igual (o teste confere texto, passos de desfazer e `isModified`). |
 | aba nova | Aba nova muda `faixa.ABAS`, a letra em `dicas_teclas.LETRAS_DAS_ABAS` (M) e a lista de dicas em `tests/teste_acessibilidade.py`. |
+| `Comandos.permite` | Único ponto de bloqueio dos comandos: botão, menu e atalho passam por `Comandos._executar`. `ControleDeProtecao` põe o filtro; comando fora de `modelo/protecao.LEITURA` nasce travado. Todo id citado nas listas tem de existir em `DEFINICOES` (o teste confere). |
+| `QAction.changed` | O atualizador reabilita ações a cada movimento do cursor; `ControleDeProtecao._religar` ouve `changed` e desabilita de novo o que a proteção travou. Sem isso, o botão volta sozinho. |
+| `PainelDocumento.somente_leitura` | Painel não é `QTextEdit`: não há `setReadOnly`. Todo método que muda o texto leva `@_editavel`, e `_tecla` passa por `_tecla_so_leitura`. Método novo que mexe no texto precisa do decorador. |
+| painéis que não passam por `Comandos` | Painel de comentários, painel de revisões e Substituir da barra de busca chamam a janela direto: cada um tem a sua guarda (`protecao.permite` ou `_pode`). Botão novo nesses painéis precisa da sua. |
+| `w:documentProtection` | A senha nunca é verificada. O `settings.xml` é preservado e o elemento só sai com `Documento.sem_protecao` (ao "Editar mesmo assim"). Fora isso o hash volta intacto. `edit="none"`, valor desconhecido e enforcement desligado não travam. |
+| `_MarkAsFinal` | Vive em `docProps/custom.xml` (parte nova com Override e relação se faltar). `marcar_como_final` salva na hora; se o salvar falhar ou for cancelado, o pacote e o "alterado" voltam ao que eram. |
+| `.dotx` | Abre como documento novo sem caminho (`carregar_de_modelo`): sem `registrar_recente`, não suja, Salvar pede `.docx`. Só o `[Content_Types].xml` muda entre `escrever` e `escrever_modelo`. |
+| `metadados.aplicar` | Título e autor saem de `Documento` (o escritor os sobrescreve); os outros campos vão por `aplicar` no pacote. Chave fora de `CAMPOS` dá `KeyError`. Valor vazio remove o elemento. |
+| teste: bytes de `escrever` | `escrever` grava a data de modificação de agora: comparar dois `escrever` byte a byte falha por data. Compare as partes, não o zip. |
+| teste: `pedir_perda` | Documento com aviso `perde_ao_salvar` abre diálogo modal ao salvar e trava a suíte: substitua `dialogos_modais.pedir_perda`. |
+| `configuracao.pasta_de_modelos` | Padrão é `log_interno.pasta()/"Modelos"`; a pasta pode não existir (listar devolve `[]`) e é criada só ao Salvar como modelo. |

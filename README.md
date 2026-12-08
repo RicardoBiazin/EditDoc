@@ -229,6 +229,10 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **Modelos e proteção** (0.1.43): abre `.dotx` como documento novo; Arquivo > Novo a partir de modelo
+  (cinco modelos prontos e a pasta do usuário), Salvar como modelo (.dotx), Informações do documento
+  (título, autor, palavras-chave...) e respeito à proteção de edição do Word (faixa de aviso, "Editar
+  mesmo assim", Marcar como final).
 - **Layout da Tabela** (0.1.42): aba contextual (só com o cursor numa tabela, Alt+T) com Propriedades
   da tabela (largura, alinhamento, recuo, margens das células, altura e quebra de linha, repetir
   cabeçalho, largura da coluna, texto alternativo), Autoajuste, Distribuir colunas e linhas, bordas e
@@ -576,6 +580,11 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   mesmo, a menos que detecte o idioma sozinho): escolha o idioma em Arquivo > Opções. Um parágrafo
   com mais de 30 mil caracteres não é verificado, em nenhuma parte. Cabeçalho ou rodapé que não
   aparece em folha nenhuma tem o texto verificado, mas o F7 não o alcança.
+- Modelos e proteção (0.1.43): `.dotm` e macros são recusados. O EditDoc não verifica a senha da
+  proteção (a do Word não é criptografia): "Editar mesmo assim" a remove ao salvar, e sem isso o hash
+  volta intacto. Preenchimento de formulário é tratado como somente leitura e a restrição de
+  formatação é ignorada. Marcar como final salva na hora, como o Word, e é aviso, não segurança. As
+  datas de criação e modificação não são editáveis. O sumário do modelo Relatório é montado pela janela.
 - Layout da Tabela (0.1.42): as mudanças de propriedade da tabela, da linha e da célula não são
   rastreadas; Ordenar recusa tabela com mescla, controle de alterações ligado, revisões pendentes ou
   menos de 2 linhas; o autoajuste ao conteúdo estima pela métrica da fonte a 96 dpi (não é idêntico

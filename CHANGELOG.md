@@ -1,3 +1,28 @@
+## 0.1.43 - 2026-12-08
+
+Modelos de documento, propriedades do documento e proteção de edição.
+
+- **Modelos**: um `.dotx` abre como documento novo, sem caminho (Salvar pede `.docx`; o modelo não é
+  gravado nem entra nos recentes). **Arquivo > Novo a partir de modelo** lista cinco modelos gerados
+  por código, de conteúdo original (em branco, carta, relatório com capa e sumário, currículo, ata) e
+  a pasta de modelos do usuário (configurável em Opções; padrão `Modelos` na pasta de dados).
+  **Salvar como modelo (.dotx)** grava uma cópia sem a marca de final nem a proteção. `.dotm` e macros
+  continuam recusados; valem os limites de arquivo de terceiros da 0.1.39.
+- **Informações do documento**: título, assunto, autor, palavras-chave, comentários, categoria e
+  empresa (as datas só aparecem). Grava só o que mudou e preserva o resto de `docProps`.
+- **Proteção de edição**: lê `w:documentProtection` e mostra a faixa "Documento protegido contra
+  edição: <modo>". Somente leitura bloqueia teclado, colar, recortar, desfazer, formatação, substituir
+  e a faixa de opções; "comentários" só deixa comentar; "alterações controladas" liga o controle e não
+  deixa desligar, aceitar nem rejeitar; formulário vira somente leitura. **Editar mesmo assim**
+  confirma antes e avisa que a proteção do Word não é criptografia e que o EditDoc não verifica a
+  senha; remove a proteção só ao salvar, e sem liberar o hash volta intacto. **Marcar como final**
+  grava `_MarkAsFinal` em `docProps/custom.xml` e fecha o documento para edição.
+- Limites: preenchimento de formulário é tratado como somente leitura e a restrição de formatação é
+  ignorada; Marcar como final salva na hora, como o Word; o sumário do modelo Relatório é montado pela
+  janela. Nada conferido no Word real.
+
+Prova: `tests/teste_modelos.py` (205 verificações) e `tests/teste_protecao.py` (192).
+
 ## 0.1.42 - 2026-12-08
 
 Quatro frentes, desenvolvidas em paralelo em branches separadas (`tabela_layout`, `mala_direta`, `odt`,
