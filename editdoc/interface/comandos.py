@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QTextEdit
 from editdoc.edicao import cabecalhos as ed_cabecalhos
 from editdoc.edicao import estilos as ed_estilos
 from editdoc.edicao import formatacao, tabelas
+from editdoc.edicao import indice as ed_indice
 from editdoc.edicao import listas as ed_listas
 from editdoc.edicao import notas as ed_notas
 from editdoc.edicao import referencias as ed_referencias
@@ -315,6 +316,14 @@ DEFINICOES = (
               "índice", (), dica="Atualizar só os números de página do índice de ilustrações"),
     Definicao("referencia_cruzada", "Referência cruzada...", (),
               dica="Inserir uma referência a um título, uma legenda ou um marcador"),
+    # Referencias: indice remissivo (0.1.41).
+    Definicao("marcar_entrada_indice", "Marcar entrada...", ("Alt+Shift+X",),
+              dica="Marcar a entrada do índice remissivo (campo XE oculto) depois da seleção"),
+    Definicao("inserir_indice", "Inserir índice...", (),
+              dica="Inserir o índice remissivo: as entradas marcadas, em ordem alfabética, com "
+                   "a página de cada uma"),
+    Definicao("atualizar_indice", "Atualizar índice", (),
+              dica="Atualizar o índice remissivo: as entradas marcadas e os números de página"),
     Definicao("atualizar_campos", "Atualizar campos", ("F9",),
               dica="Atualizar os números das legendas, as referências cruzadas e as páginas "
                    "citadas (F9)"),
@@ -609,6 +618,9 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     executores["atualizar_numeros_indice_ilustracoes"] = lambda: ed_sumario.atualizar(
         editor, so_numeros=True, figuras=True)
     executores["referencia_cruzada"] = lambda: _chamar(inserir, "referencia_cruzada")
+    executores["marcar_entrada_indice"] = lambda: _chamar(inserir, "entrada_indice")
+    executores["inserir_indice"] = lambda: _chamar(inserir, "indice")
+    executores["atualizar_indice"] = lambda: ed_indice.atualizar_indice(editor)
     executores["atualizar_campos"] = lambda: ed_referencias.atualizar_campos(editor)
     return executores
 
