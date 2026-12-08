@@ -583,6 +583,9 @@ def desenhar_faixas(painter, layout: LayoutPaginado, n: int, transf: QTransform,
             faixa.doc.documentLayout().draw(painter, ctx)
         pq_listas.desenhar_rotulos(painter, faixa.doc, None)
         pq_props.desenhar(painter, faixa.doc, None)
+        if tela:
+            # Corretor ortografico: o sublinhado do texto do cabecalho e do rodape, so' na tela.
+            ui_ortografia.desenhar(painter, faixa.doc, None)
         if marcas:
             desenhar_marcas(painter, faixa.doc, None)
         painter.restore()

@@ -1218,13 +1218,13 @@ def desenhar_notas(painter, layout, n: int, transf, editada: NotaQt | None = Non
     if layout.mapa.tem_colunas():
         for p, dx, largura_col in layout.mapa.colunas_da_folha(n):
             _desenhar_notas_da_pagina(painter, layout, n, p, dx, largura_col, transf, editada,
-                                      selecao)
+                                      selecao, tela)
         return
-    _desenhar_notas_da_pagina(painter, layout, n, n, 0.0, None, transf, editada, selecao)
+    _desenhar_notas_da_pagina(painter, layout, n, n, 0.0, None, transf, editada, selecao, tela)
 
 
 def _desenhar_notas_da_pagina(painter, layout, n: int, p: int, dx: float, largura_col,
-                              transf, editada, selecao) -> None:
+                              transf, editada, selecao, tela: bool = False) -> None:
     fatias = layout.notas.paginas.get(p)
     if not fatias:
         return
@@ -1266,5 +1266,9 @@ def _desenhar_notas_da_pagina(painter, layout, n: int, p: int, dx: float, largur
         from editdoc.ponte_qt import propriedades as pq_props
         pq_listas.desenhar_rotulos(painter, nota.doc, ctx.clip)
         pq_props.desenhar(painter, nota.doc, ctx.clip)
+        if tela:
+            # Corretor ortografico: o sublinhado do texto da nota, so' na tela.
+            from editdoc.interface import ortografia as ui_ortografia
+            ui_ortografia.desenhar(painter, nota.doc, ctx.clip)
         painter.restore()
     painter.restore()

@@ -14,6 +14,12 @@ COMO FUNCIONA
 - Enquanto o bloco digitado nao tem resultado novo, vale o que se sabe das palavras ja'
   marcadas (`_erradas`), de modo que o sublinhado das outras palavras nao some a cada tecla; e a
   palavra em que o caret esta' (a que se acabou de digitar) nao e' sublinhada ate' o caret sair.
+- O corretor vale tambem para as PARTES editadas no lugar, cada uma um QTextDocument proprio
+  (ortografia nas partes): cabecalho, rodape e notas de rodape e de fim; e o texto da caixa de texto, que abre num
+  `PainelDocumento` de dialogo (com a `Ortografia` dele, ver `herdar`). A varredura anda pelo corpo
+  e, depois dele, pelas partes (`_fase`); o resultado e' guardado por TEXTO de bloco, entao e'
+  o mesmo para qualquer documento. O sublinhado das partes e' pintado por `desenhar_faixas` e por
+  `desenhar_notas`. F7 percorre corpo, cabecalhos, rodapes e notas, nessa ordem (`partes`).
 - Quem corrige e' um `editdoc.ortografia.Corretor` (o do Windows; nos testes, um falso). Sem
   corretor, ou com idioma que nao esta' instalado, a verificacao fica desligada com um aviso na
   barra de status e nada mais acontece.
@@ -24,6 +30,8 @@ O texto verificado nunca vai a servico externo: a API do Windows e' local.
 from __future__ import annotations
 
 import time
+import weakref
+from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QTimer
 from PySide6.QtCore import QObject, Qt, Signal
@@ -36,6 +44,7 @@ from editdoc.ortografia import (IDIOMA_PADRAO, MAXIMO_DE_SUGESTOES, PALAVRA, Cor
                                 ErroDoCorretor, corretor_desligado_de_proposito, criar_corretor,
                                 normalizar_etiqueta)
 from editdoc.ponte_qt import estilos as pq_estilos
+from editdoc.ponte_qt import notas as pq_notas
 from editdoc.ponte_qt import ortografia as pq_ortografia
 
 log = log_interno.obter(__name__)
@@ -53,6 +62,22 @@ LIMITE_DO_CACHE = 30000
 #: varrido.
 ESPERA_DO_F7_S = 6.0
 IDIOMA_AUTOMATICO = "auto"
+#: Fases da varredura: o corpo (a partir do alto da tela) e, depois, as partes editadas no lugar.
+_FASE_CORPO, _FASE_PARTES = 0, 1
+#: Teto de folhas olhadas para achar onde cada cabecalho e rodape aparece (o F7 precisa da folha
+#: para entrar na edicao dele).
+_FOLHAS_MAXIMAS = 5000
+
+
+@dataclass(eq=False)
+class Parte:
+    """Um documento Qt que o corretor verifica: o corpo ou uma parte editada no lugar."""
+    tipo: str  # "corpo" | "cabecalho" | "rodape" | "nota"
+    doc: object
+    #: A FaixaQt ou a NotaQt (None no corpo).
+    ref: object = None
+    #: A folha onde o cabecalho ou rodape aparece (para entrar na edicao dele).
+    folha: int = 0
 
 
 def nome_do_idioma(etiqueta: str) -> str:
@@ -93,8 +118,14 @@ class Ortografia(QObject):
         self._ignoradas: set[str] = set()
         self._uma_vez: set[tuple] = set()
         self._editou_em: int | None = None
+        #: O documento em que se digitou por ultimo (o corpo ou uma parte).
+        self._editou_doc = None
         self._pos: int | None = None
         self._restam = 0
+        #: Varredura das partes: a fase, os documentos que faltam e o bloco onde parou.
+        self._fase = _FASE_CORPO
+        self._fila: list = []
+        self._bloco_parte = None
         #: Quantos blocos o corretor ja' verificou (os testes conferem que so' os mudados).
         self.verificacoes = 0
         self._timer = QTimer(self)
@@ -107,6 +138,12 @@ class Ortografia(QObject):
         doc.contentsChange.connect(self._mudou)
         painel.cursorPositionChanged.connect(self._caret_mudou)
         painel.verticalScrollBar().valueChanged.connect(self._rolou)
+        # As partes editadas no lugar: cada cabecalho ou rodape novo e cada documento que entra em
+        # edicao (a nota) passa a avisar quando o texto muda.
+        painel.layout_pag.faixas.criada.connect(lambda faixa: self._registrar(faixa.doc))
+        for faixa in painel.layout_pag.faixas.todas():
+            self._registrar(faixa.doc)
+        painel.modoFaixaAlterado.connect(self._modo_mudou)
 
     # -- estado -----------------------------------------------------------------------------
     @property
@@ -162,16 +199,35 @@ class Ortografia(QObject):
             log.warning("idiomas do corretor: %s", erro)
             return []
 
-    def ao_carregar(self) -> None:
-        """Documento novo na janela: o idioma e os estilos vem do arquivo; recomeca."""
+    def herdar(self, outra: "Ortografia | None") -> None:
+        """Esta correcao (a do texto de uma caixa, num dialogo) passa a valer como a de `outra` (a
+        do painel de onde ela veio): o mesmo corretor, a mesma opcao de ligar, o mesmo idioma e a
+        mesma lista de palavras ignoradas (o "Ignorar tudo" vale no documento todo). Sem `outra`,
+        fica como esta' (corretor do Windows e preferencias do arquivo de configuracao)."""
+        if outra is None:
+            return
+        self.ligada, self.idioma = outra.ligada, outra.idioma
+        self._ignoradas = outra._ignoradas
+        if outra._resolvido:
+            self._corretor, self._resolvido = outra._corretor, True
+        self._conferido = None
+        self._desligada = False
+
+    def ao_carregar(self, documento_novo: bool = True) -> None:
+        """Documento novo na janela: o idioma e os estilos vem do arquivo; recomeca. Com
+        `documento_novo` False (a caixa de texto, que herda as palavras ignoradas) elas ficam."""
         doc = self.painel.documento_corpo()
         xml = getattr(pq_estilos.catalogo(doc), "xml_original", None)
         self._estilos = idiomas_de_estilos(xml)
         self._padrao = self._estilos.padrao or IDIOMA_PADRAO
-        self._ignoradas.clear()
+        if documento_novo:
+            self._ignoradas.clear()
         self._conferido = None
         self._desligada = False
         self._editou_em = None
+        self._editou_doc = None
+        for faixa in self.painel.layout_pag.faixas.todas():
+            self._registrar(faixa.doc)
         self._reiniciar()
 
     def _idioma_efetivo(self) -> str:
@@ -196,6 +252,7 @@ class Ortografia(QObject):
         self._erradas.clear()
         self._memo.clear()
         self._pos = None
+        self._fase, self._fila, self._bloco_parte = _FASE_CORPO, [], None
         self._avisar(motivo)
         self._atualizar_tela()
         self.estadoAlterado.emit()
@@ -207,6 +264,7 @@ class Ortografia(QObject):
         self._memo.clear()
         self._uma_vez.clear()
         self._pos = None
+        self._fase, self._fila, self._bloco_parte = _FASE_CORPO, [], None
         self._atualizar_tela(tudo=True)
         self.agendar(60)
 
@@ -222,18 +280,52 @@ class Ortografia(QObject):
             self._timer.start(atraso)
 
     def _mudou(self, pos: int, removido: int, adicionado: int) -> None:
-        """Mudou o texto (o caminho da tecla: so' anota e reinicia o timer)."""
+        """Mudou o texto do corpo (o caminho da tecla: so' anota e reinicia o timer)."""
         if not self.ligada or self._desligada:
             return
-        self._editou_em = pos + adicionado
+        # Editar uma nota mexe no catalogo que mora no corpo: isto nao e' digitar no corpo.
+        if self.painel._no_corpo():
+            self._editou_em = pos + adicionado
+            self._editou_doc = self.painel.documento_corpo()
+        self._recomecar()
+
+    def _mudou_parte(self, doc, pos: int, adicionado: int) -> None:
+        """Mudou o texto de uma parte (cabecalho, rodape ou nota): o mesmo caminho da tecla."""
+        if not self.ligada or self._desligada:
+            return
+        if self.painel.document() is doc:
+            self._editou_em = pos + adicionado
+            self._editou_doc = doc
+        self._recomecar()
+
+    def _recomecar(self) -> None:
         self._pos = None
+        self._fase = _FASE_CORPO
         self._timer.start(ATRASO_MS)
+
+    def _registrar(self, doc) -> None:
+        """Liga uma parte ao corretor: o texto dela muda -> nova varredura; e a pintura a acha."""
+        if doc is None or getattr(doc, "_ortografia", None) is self:
+            return
+        doc._ortografia = self
+        ref = weakref.ref(doc)  # a ligacao nao pode prender o documento (fica na memoria)
+
+        def mudou(pos: int, _removido: int, adicionado: int) -> None:
+            d = ref()
+            if d is not None:
+                self._mudou_parte(d, pos, adicionado)
+        doc.contentsChange.connect(mudou)
+
+    def _modo_mudou(self) -> None:
+        """Entrou ou saiu da edicao de um cabecalho, rodape ou nota."""
+        self._registrar(self.painel.document())
 
     def _rolou(self, _valor: int) -> None:
         # Varredura em andamento: recomeca do alto da tela de agora (o que ja' foi verificado
         # fica guardado e e' pulado).
         if self.ligada and not self._desligada and self._pos is not None:
             self._pos = None
+            self._fase = _FASE_CORPO
             self._timer.start(60)
 
     def _caret_mudou(self) -> None:
@@ -241,12 +333,15 @@ class Ortografia(QObject):
         if self._editou_em is None:
             return
         p = self.painel
-        if p._no_corpo() and not p._cursor.hasSelection() and p._cursor.position() == self._editou_em:
+        doc = self._editou_doc
+        if doc is None:
+            doc = p.documento_corpo()
+        if p.document() is doc and not p._cursor.hasSelection() \
+                and p._cursor.position() == self._editou_em:
             return
         antes = self._editou_em
         self._editou_em = None
         if self.pintando():
-            doc = p.documento_corpo()
             self._invalidar(doc.findBlock(min(antes, doc.characterCount() - 1)))
             p.viewport().update()
 
@@ -296,26 +391,54 @@ class Ortografia(QObject):
         if self._pronto() is None:
             return
         doc = self.painel.documento_corpo()
-        if self._pos is None:
-            self._pos = self._posicao_do_topo()
-            self._restam = doc.blockCount()
         limite = time.perf_counter() + FATIA_S
         mudou = False
-        bloco = doc.findBlock(self._pos)
-        while self._restam > 0:
-            if not bloco.isValid():
-                bloco = doc.begin()
-            self._restam -= 1
-            if self._conferir(bloco):
-                mudou = True
-            bloco = bloco.next()
-            if time.perf_counter() > limite:
-                break
-        if self._restam > 0:
-            self._pos = bloco.position() if bloco.isValid() else 0
-            self._timer.start(PASSO_MS)
-        else:
-            self._pos = None
+        if self._fase == _FASE_CORPO:
+            if self._pos is None:
+                self._pos = self._posicao_do_topo()
+                self._restam = doc.blockCount()
+            bloco = doc.findBlock(self._pos)
+            while self._restam > 0:
+                if not bloco.isValid():
+                    bloco = doc.begin()
+                self._restam -= 1
+                if self._conferir(bloco):
+                    mudou = True
+                bloco = bloco.next()
+                if time.perf_counter() > limite:
+                    break
+            if self._restam > 0:
+                self._pos = bloco.position() if bloco.isValid() else 0
+                self._timer.start(PASSO_MS)
+                if mudou:
+                    self.painel.viewport().update()
+                return
+            # Corpo verificado: seguem as partes. `_pos` fica fora de None enquanto elas faltam
+            # (None quer dizer "varredura inteira concluida").
+            self._pos = 0
+            self._fase = _FASE_PARTES
+            self._fila = [parte.doc for parte in self.partes(com_folhas=False)[1:]]
+            self._bloco_parte = None
+        while self._fila:
+            alvo = self._fila[0]
+            self._registrar(alvo)
+            bloco = self._bloco_parte
+            if bloco is None or not bloco.isValid():
+                bloco = alvo.begin()
+            while bloco.isValid():
+                if self._conferir(bloco):
+                    mudou = True
+                bloco = bloco.next()
+                if bloco.isValid() and time.perf_counter() > limite:
+                    self._bloco_parte = bloco
+                    self._timer.start(PASSO_MS)
+                    if mudou:
+                        self.painel.viewport().update()
+                    return
+            self._fila.pop(0)
+            self._bloco_parte = None
+        self._pos = None
+        self._fase = _FASE_CORPO
         if mudou:
             self.painel.viewport().update()
 
@@ -385,8 +508,10 @@ class Ortografia(QObject):
         if not erros:
             return []
         saida = [(e.ini, e.fim) for e in erros]
-        if self._editou_em is not None and self.painel._no_corpo():
-            c = self.painel._cursor
+        p = self.painel
+        if self._editou_em is not None and bloco.document() is self._editou_doc \
+                and p.document() is self._editou_doc:
+            c = p._cursor
             if not c.hasSelection() and c.position() == self._editou_em:
                 base = bloco.position()
                 saida = [(a, b) for a, b in saida
@@ -398,6 +523,12 @@ class Ortografia(QObject):
         if not bloco.isValid():
             return
         v = self.painel
+        if bloco.document() is not v.documento_corpo():
+            # Parte editada no lugar (cabecalho, rodape, nota): o cabecalho e o rodape ficam
+            # num pixmap por folha; o resto e' pintado por cima dos tiles a cada quadro.
+            v._faixas_pintadas.clear()
+            v._bytes_faixas = 0
+            return
         try:
             topo, base = v._extensao(bloco)
             v._invalidar_linhas((None, topo), topo, base)
@@ -417,13 +548,15 @@ class Ortografia(QObject):
         self._por_bloco[texto] = achado
         return achado
 
-    def erro_em(self, pos: int, mesmo_desligada: bool = False):
-        """(bloco, Erro) da palavra errada que contem a posicao `pos` do corpo, ou None. Com a
-        verificacao enquanto digita desligada nada esta' sublinhado, entao nao ha' o que corrigir
-        (so' o F7 pede `mesmo_desligada`)."""
+    def erro_em(self, pos: int, mesmo_desligada: bool = False, doc=None):
+        """(bloco, Erro) da palavra errada que contem a posicao `pos` do documento `doc` (padrao:
+        o que o teclado edita: o corpo ou a parte em edicao), ou None. Com a verificacao enquanto
+        digita desligada nada esta' sublinhado, entao nao ha' o que corrigir (so' o F7 pede
+        `mesmo_desligada`)."""
         if not (self.ligada or mesmo_desligada) or not self.disponivel():
             return None
-        doc = self.painel.documento_corpo()
+        if doc is None:
+            doc = self.painel.document()
         bloco = doc.findBlock(min(max(pos, 0), doc.characterCount() - 1))
         try:
             erros = self._erros_do_bloco(bloco)
@@ -446,10 +579,11 @@ class Ortografia(QObject):
                 return tr.idioma
         return self._idioma_efetivo()
 
-    def montar_menu(self, menu: QMenu, pos: int, mesmo_desligada: bool = False) -> bool:
+    def montar_menu(self, menu: QMenu, pos: int, mesmo_desligada: bool = False, doc=None) -> bool:
         """Poe no alto do menu as sugestoes, Ignorar, Ignorar tudo e Adicionar ao dicionario da
-        palavra errada em `pos`. False (e nada muda) se a palavra nao esta' errada."""
-        achado = self.erro_em(pos, mesmo_desligada)
+        palavra errada em `pos` do documento `doc` (padrao: o que o teclado edita). False (e nada
+        muda) se a palavra nao esta' errada."""
+        achado = self.erro_em(pos, mesmo_desligada, doc)
         if achado is None:
             return False
         bloco, erro = achado
@@ -460,7 +594,7 @@ class Ortografia(QObject):
         if erro.acao == "excluir":
             itens.append(self._acao_negrito(
                 f"Excluir a palavra repetida \"{palavra}\"",
-                lambda: self._trocar(bloco.position(), erro, ""), menu))
+                lambda: self._trocar(bloco.position(), erro, "", bloco.document()), menu))
         else:
             sugestoes = [erro.troca] if erro.acao == "substituir" and erro.troca else []
             try:
@@ -471,7 +605,8 @@ class Ortografia(QObject):
                 log.warning("sugestoes: %s", falha)
             for s in sugestoes[:MAXIMO_DE_SUGESTOES]:
                 itens.append(self._acao_negrito(
-                    s, lambda s=s: self._trocar(bloco.position(), erro, s), menu))
+                    s, lambda s=s: self._trocar(bloco.position(), erro, s, bloco.document()),
+                    menu))
             if not itens:
                 vazio = QAction("(sem sugestões)", menu)
                 vazio.setEnabled(False)
@@ -479,7 +614,7 @@ class Ortografia(QObject):
         itens.append(None)
         base = bloco.position()
         for texto_acao, funcao in (
-                ("Ignorar", lambda: self.ignorar(base, erro)),
+                ("Ignorar", lambda: self.ignorar(base, erro, bloco.document())),
                 ("Ignorar tudo", lambda: self.ignorar_tudo(palavra)),
                 ("Adicionar ao dicionário", lambda: self.adicionar(palavra, idioma))):
             a = QAction(texto_acao, menu)
@@ -506,11 +641,12 @@ class Ortografia(QObject):
         return acao
 
     # -- o que o usuario escolhe ------------------------------------------------------------
-    def _trocar(self, base_do_bloco: int, erro: Erro, novo: str) -> None:
+    def _trocar(self, base_do_bloco: int, erro: Erro, novo: str, doc=None) -> None:
         """Troca a palavra errada: um passo de desfazer, com o formato da palavra."""
         from editdoc.edicao import busca
         p = self.painel
-        doc = p.documento_corpo()
+        if doc is None:
+            doc = p.documento_corpo()
         ini, fim = base_do_bloco + erro.ini, base_do_bloco + erro.fim
         if novo == "":
             # Palavra repetida: sai junto o espaco que a separa da anterior (ou, no comeco do
@@ -534,9 +670,10 @@ class Ortografia(QObject):
         cursor.endEditBlock()
         p.setTextCursor(cursor)
 
-    def ignorar(self, base_do_bloco: int, erro: Erro) -> None:
+    def ignorar(self, base_do_bloco: int, erro: Erro, doc=None) -> None:
         """Ignora esta ocorrencia (ate' o texto do bloco mudar)."""
-        doc = self.painel.documento_corpo()
+        if doc is None:
+            doc = self.painel.documento_corpo()
         bloco = doc.findBlock(base_do_bloco)
         texto = bloco.text()
         self._uma_vez.add((texto, erro.ini, erro.fim))
@@ -575,46 +712,113 @@ class Ortografia(QObject):
         self._atualizar_tela(tudo=True)
 
     # -- F7: percorrer os erros -------------------------------------------------------------
+    def partes(self, com_folhas: bool = True) -> list[Parte]:
+        """Os documentos que se verifica, na ordem do F7: o corpo, os cabecalhos, os rodapes e as
+        notas (de rodape, depois de fim). Cabecalho e rodape: so' as variantes que aparecem em
+        alguma folha (a que nao aparece nao se alcanca para editar), cada uma com a primeira folha
+        onde aparece. `com_folhas` False pula essa procura (a varredura nao precisa da folha)."""
+        lay = self.painel.layout_pag
+        saida = [Parte("corpo", lay.doc)]
+        achadas: dict[str, Parte] = {}
+        if com_folhas:
+            existentes = len(lay.faixas.todas())
+            for n in range(min(lay.numero_paginas(), _FOLHAS_MAXIMAS)):
+                for onde in ("cabecalho", "rodape"):
+                    f = lay.faixa_da_folha(onde, n)
+                    if f is not None and f.ident not in achadas:
+                        achadas[f.ident] = Parte(onde, f.doc, f, n)
+                if len(achadas) >= existentes:
+                    break  # todas achadas: nao precisa olhar o resto das folhas
+        else:
+            for f in lay.faixas.todas():
+                achadas[f.ident] = Parte(f.onde, f.doc, f, 0)
+        for onde in ("cabecalho", "rodape"):
+            saida += sorted((x for x in achadas.values() if x.tipo == onde),
+                            key=lambda x: (x.folha, x.ref.ident))
+        if not com_folhas:
+            # A varredura so' olha os documentos de nota que o layout ja' criou (nao cria nenhum).
+            return saida + [Parte("nota", n.doc, n) for n in lay.notas.todos()]
+        try:
+            catalogo = pq_notas.catalogo(lay.doc)
+            for nota in catalogo.todas():
+                nq = lay.notas.nota_qt(nota.tipo, nota.id)
+                if nq is not None:
+                    saida.append(Parte("nota", nq.doc, nq))
+        except Exception:  # noqa: BLE001 - nota que nao abre nao derruba o corretor
+            log.exception("notas na verificacao ortografica")
+        return saida
+
+    def _atual(self, partes: list[Parte]) -> int:
+        """O indice da parte que o teclado edita agora."""
+        doc = self.painel.document()
+        return next((i for i, x in enumerate(partes) if x.doc is doc), 0)
+
+    def _procurar(self, ordem: list[Parte], desde: int):
+        """Core do F7: (Parte, ini, fim) do proximo erro depois de `desde` na primeira parte de
+        `ordem`, e depois nas seguintes, dando a volta (no fim, o comeco da primeira parte, ate' o
+        caret). Verifica na hora o que ainda nao foi verificado, por ate' `ESPERA_DO_F7_S`."""
+        limite = time.monotonic() + ESPERA_DO_F7_S
+        total = len(ordem)
+        for volta in range(total + 1):
+            parte = ordem[volta % total]
+            doc = parte.doc
+            ultimo = volta == total
+            if volta == 0 or ultimo:
+                ref = min(max(desde, 0), doc.characterCount() - 1)
+                caret = doc.findBlock(ref)
+            bloco = caret if volta == 0 else doc.begin()
+            while bloco.isValid():
+                base = bloco.position()
+                erros = self._erros_do_bloco(bloco) if bloco.isVisible() else ()
+                # O bloco do caret so' conta o que vem depois do caret; no fim da volta (a mesma
+                # parte de novo), so' o que veio antes.
+                for e in erros:
+                    if volta == 0 and bloco == caret:
+                        vale = base + e.fim > desde
+                    elif ultimo and bloco == caret:
+                        vale = base + e.fim <= desde
+                    else:
+                        vale = True
+                    if vale:
+                        return parte, base + e.ini, base + e.fim
+                if ultimo and bloco == caret:
+                    break
+                bloco = bloco.next()
+                if time.monotonic() > limite:
+                    self._avisar("A verificação ainda está em andamento; tente de novo em "
+                                 "instantes.")
+                    return None
+        return None
+
     def proximo_erro(self, desde: int | None = None) -> tuple[int, int] | None:
-        """(ini, fim) no corpo do proximo erro depois de `desde` (o caret, por padrao), dando a
-        volta no documento. None se nao ha' nenhum. Verifica na hora o que ainda nao foi
-        verificado, por ate' `ESPERA_DO_F7_S`."""
+        """(ini, fim) do proximo erro depois de `desde` (o caret, por padrao) NA PARTE EM EDICAO,
+        dando a volta nela. None se nao ha' nenhum."""
         if not self.disponivel():
             return None
         p = self.painel
-        doc = p.documento_corpo()
         if desde is None:
             c = p._cursor
             desde = c.selectionEnd() if c.hasSelection() else c.position()
-        desde = min(max(desde, 0), doc.characterCount() - 1)
-        primeiro = doc.findBlock(desde)
-        limite = time.monotonic() + ESPERA_DO_F7_S
-        bloco = primeiro
-        for passo in range(doc.blockCount() + 1):
-            if not bloco.isValid():
-                bloco = doc.begin()
-            base = bloco.position()
-            erros = self._erros_do_bloco(bloco) if bloco.isVisible() else ()
-            # O bloco do caret so' conta o que vem depois do caret; os outros contam inteiros
-            # (a volta no documento); no fim, o bloco do caret de novo, so' o que veio antes.
-            for e in erros:
-                if passo == 0:
-                    vale = base + e.fim > desde
-                elif passo == doc.blockCount():
-                    vale = base + e.fim <= desde
-                else:
-                    vale = True
-                if vale:
-                    return base + e.ini, base + e.fim
-            bloco = bloco.next()
-            if time.monotonic() > limite:
-                self._avisar("A verificação ainda está em andamento; tente de novo em instantes.")
-                return None
-        return None
+        achado = self._procurar([Parte("", p.document())], desde)
+        return None if achado is None else (achado[1], achado[2])
+
+    def proximo(self, desde: int | None = None):
+        """(Parte, ini, fim) do proximo erro depois de `desde` (o caret, por padrao), na ordem do
+        F7: o resto da parte em edicao, as partes seguintes, e a volta ate' o caret."""
+        if not self.disponivel():
+            return None
+        p = self.painel
+        if desde is None:
+            c = p._cursor
+            desde = c.selectionEnd() if c.hasSelection() else c.position()
+        partes = self.partes()
+        i = self._atual(partes)
+        return self._procurar(partes[i:] + partes[:i], desde)
 
     def selecionar(self, ini: int, fim: int) -> None:
+        """Seleciona [ini, fim) no documento que o teclado edita."""
         p = self.painel
-        cursor = QTextCursor(p.documento_corpo())
+        cursor = QTextCursor(p.document())
         cursor.setPosition(ini)
         cursor.setPosition(fim, QTextCursor.MoveMode.KeepAnchor)
         p.setTextCursor(cursor)
@@ -623,17 +827,56 @@ class Ortografia(QObject):
         """Ponto global logo abaixo da palavra (para o menu do F7)."""
         from PySide6.QtCore import QPoint
         p = self.painel
-        r = p.layout_pag.retangulo_cursor(pos)
-        x, y = p._mapa().doc_para_tela(r.x(), r.bottom(), p._paginas())
-        return p.viewport().mapToGlobal(QPoint(int(x), int(y) + 2))
+        try:
+            r = p._retangulo_do_caret(p._mapa(), p._paginas())
+        except Exception:  # noqa: BLE001 - so' a posicao do menu: o centro da tela serve
+            r = None
+        if r is None:
+            return p.viewport().mapToGlobal(QPoint(p.viewport().width() // 2, 40))
+        return p.viewport().mapToGlobal(QPoint(int(r.x()), int(r.bottom()) + 2))
+
+    def _ir_para(self, parte: Parte) -> None:
+        """Poe a edicao do painel na parte (corpo, cabecalho, rodape ou nota)."""
+        p = self.painel
+        if parte.doc is p.document():
+            return
+        if parte.tipo == "corpo":
+            p.sair_da_faixa()
+        elif parte.tipo == "nota":
+            p.entrar_na_nota(parte.ref)
+        else:
+            if p.editando_nota() is not None:
+                p.sair_da_faixa()
+            p.entrar_na_faixa(parte.ref.onde, parte.folha)
+
+    def _origem(self):
+        """Onde a edicao esta': a parte e a selecao, para voltar ao fim do F7."""
+        p = self.painel
+        partes = self.partes()
+        parte = partes[self._atual(partes)]
+        c = p._cursor
+        return parte, c.anchor(), c.position()
+
+    def _voltar(self, origem) -> None:
+        """Devolve a edicao a parte (e a selecao) de onde o F7 saiu, se ele a deixou."""
+        parte, ancora, pos = origem
+        p = self.painel
+        if parte.doc is p.document():
+            return
+        self._ir_para(parte)
+        if parte.tipo != "corpo":  # o corpo volta sozinho, com o cursor que se guardou
+            cursor = QTextCursor(parte.doc)
+            limite = parte.doc.characterCount() - 1
+            cursor.setPosition(min(ancora, limite))
+            cursor.setPosition(min(pos, limite), QTextCursor.MoveMode.KeepAnchor)
+            p.setTextCursor(cursor)
 
     def percorrer(self) -> int:
-        """F7 e o botao Ortografia: vai ao proximo erro, seleciona e abre o menu de sugestoes;
-        escolhida uma acao, segue para o proximo; Esc encerra. Devolve quantos tratou."""
+        """F7 e o botao Ortografia: vai ao proximo erro do corpo, dos cabecalhos, dos rodapes ou
+        das notas (a edicao muda para a parte), seleciona e abre o menu de sugestoes; escolhida
+        uma acao, segue para o proximo; Esc encerra no erro em que estava. Ao concluir, a edicao
+        volta ao ponto de partida. Devolve quantos tratou."""
         p = self.painel
-        if not p._no_corpo():
-            self._avisar("A verificação ortográfica vale para o corpo do documento.")
-            return 0
         if self._desligada:
             self._avisar("A verificação ortográfica não está disponível.")
             return 0
@@ -641,26 +884,31 @@ class Ortografia(QObject):
             if self._corretor is None:
                 self._avisar("A verificação ortográfica não está disponível neste computador.")
             return 0  # com corretor, `_pronto` ja' avisou o motivo
+        origem = self._origem()
         tratados = 0
         anterior = None
         while tratados < 100000:
             try:
-                achado = self.proximo_erro()
+                achado = self.proximo()
             except ErroDoCorretor as erro:
                 log.warning("corretor falhou no F7: %s", erro)
                 self._desligar("A verificação ortográfica foi desligada: o corretor do Windows "
                                "não respondeu.")
                 break
-            if achado is None or achado == anterior:
+            chave = None if achado is None else (id(achado[0].doc), achado[1], achado[2])
+            if achado is None or chave == anterior:
                 self._avisar("Verificação ortográfica concluída." if tratados
                              else "Nenhum erro de ortografia encontrado.")
+                self._voltar(origem)
                 break
-            anterior = achado
-            self.selecionar(*achado)
+            anterior = chave
+            parte, ini, fim = achado
+            self._ir_para(parte)
+            self.selecionar(ini, fim)
             menu = QMenu(p)
-            if not self.montar_menu(menu, achado[0], mesmo_desligada=True):
+            if not self.montar_menu(menu, ini, mesmo_desligada=True, doc=parte.doc):
                 break
-            escolhida = self.escolher(menu, self._ponto_do_menu(achado[0]))
+            escolhida = self.escolher(menu, self._ponto_do_menu(ini))
             menu.deleteLater()
             if escolhida is None:
                 break
