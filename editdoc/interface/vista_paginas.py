@@ -39,6 +39,7 @@ from PySide6.QtGui import (QAbstractTextDocumentLayout, QColor, QPainter, QPalet
 from PySide6.QtWidgets import QAbstractScrollArea
 
 from editdoc.interface import ortografia as ui_ortografia
+from editdoc.interface import realce_busca as ui_realce
 from editdoc.interface.layout_paginado import LayoutPaginado
 from editdoc.modelo.unidades import TWIPS_POR_PX
 from editdoc.modelo.campos import tipo_da_pagina
@@ -326,6 +327,8 @@ def desenhar_folha(painter, layout: LayoutPaginado, n: int, transf: QTransform,
     if tela:
         # Corretor ortografico (0.1.36): o sublinhado ondulado so' na tela, pintado por cima.
         ui_ortografia.desenhar(painter, layout.doc, ctx.clip)
+        # Busca (0.1.42): o realce das ocorrencias, so' na tela.
+        ui_realce.desenhar(painter, layout.doc, ctx.clip)
     if layout.secoes_baixas():
         # Tabela partida numa secao mais baixa (0.1.12): a linha de cima fecha onde o texto acaba.
         from editdoc.interface.notas import fechar_linhas_empurradas
@@ -454,6 +457,7 @@ def _desenhar_colunas(painter, layout: LayoutPaginado, n: int, transf: QTransfor
         pq_revisoes.desenhar(painter, layout.doc, ctx.clip)
         if tela:
             ui_ortografia.desenhar(painter, layout.doc, ctx.clip)
+            ui_realce.desenhar(painter, layout.doc, ctx.clip)
         if layout.secoes_baixas():
             from editdoc.interface.notas import fechar_linhas_empurradas
             fechar_linhas_empurradas(painter, layout.doc, ctx.clip)
@@ -586,6 +590,7 @@ def desenhar_faixas(painter, layout: LayoutPaginado, n: int, transf: QTransform,
         if tela:
             # Corretor ortografico: o sublinhado do texto do cabecalho e do rodape, so' na tela.
             ui_ortografia.desenhar(painter, faixa.doc, None)
+            ui_realce.desenhar(painter, faixa.doc, None)
         if marcas:
             desenhar_marcas(painter, faixa.doc, None)
         painter.restore()

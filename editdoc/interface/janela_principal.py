@@ -38,22 +38,22 @@ from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QDockWidget, QLabel, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QDockWidget, QLabel, QMainWindow, QPushButton, QVBoxLayout,
+                               QWidget)
 
 from editdoc import APP, VERSAO, configuracao, log_interno, recursos
 from editdoc.armazenamento import gravacao
-from editdoc.edicao import busca, tabelas
+from editdoc.edicao import busca, estatisticas as ed_estatisticas, tabelas
 from editdoc.edicao import comentarios as ed_comentarios
 from editdoc.edicao import estilos as ed_estilos
 from editdoc.edicao import imagens as ed_imagens
 from editdoc.edicao import links as ed_links
-from editdoc.edicao.busca import Opcoes
 from editdoc.formato_docx import conferencia
 from editdoc.formato_docx.avisos import Aviso
 from editdoc.formato_docx.erros import ErroDocx
 from editdoc.formato_docx.escritor import escrever_com_avisos
 from editdoc.interface import (acessibilidade, dialogo_comentario, dialogo_estilo, dialogos_modais,
-                               impressao, tema)
+                               impressao, ir_para, tema)
 from editdoc.interface.atualizador import AtualizadorDeEstado
 from editdoc.interface.barra_aviso import BarraAviso, mostrar_lista
 from editdoc.interface.barra_busca import BarraBusca
@@ -84,6 +84,8 @@ log = log_interno.obter(__name__)
 
 #: Pausa depois da ultima tecla antes de recontar as palavras.
 ATRASO_ESTATISTICAS_MS = 400
+#: Selecao maior que isto (caracteres) nao e' contada a cada movimento do cursor.
+SELECAO_MAXIMA_NA_BARRA = 300_000
 
 
 def titulo_da_janela(nome: str | None, sujo: bool, versao: str = VERSAO) -> str:
@@ -186,6 +188,8 @@ class JanelaPrincipal(QMainWindow):
                                      "painel_estilos": self._alternar_painel_estilos,
                                      "navegacao": self._alternar_navegacao,
                                      "regua": self._alternar_regua,
+                                     "ir_para": self._ir_para,
+                                     "contar_palavras": self._contar_palavras,
                                  }, ao_revisao={
                                      "novo": self.novo_comentario,
                                      "responder": self.responder_comentario,
@@ -214,6 +218,11 @@ class JanelaPrincipal(QMainWindow):
         self.barra_busca.procurar.connect(self._procurar)
         self.barra_busca.substituir_um.connect(self._substituir_um)
         self.barra_busca.substituir_tudo.connect(self._substituir_tudo)
+        # Busca (0.1.42): o realce das ocorrencias e o contador "n de N".
+        self._aviso_da_busca = ""
+        self.barra_busca.consulta_alterada.connect(self._consulta_da_busca_mudou)
+        self.barra_busca.fechada.connect(lambda: self.painel.realce.desligar())
+        self.painel.realce.alterado.connect(self._atualizar_rotulo_da_busca)
 
         # Estilos e Exibir (M6): galeria, paineis laterais e regua.
         galeria = self.faixa.galeria
@@ -289,7 +298,14 @@ class JanelaPrincipal(QMainWindow):
         self._rotulo_secao.setAccessibleName("Seção do cursor")
         self.statusBar().addWidget(self._rotulo_secao)
         self._rotulo_secao.hide()
-        self._rotulo_palavras = QLabel()
+        # 0.1.42: o clique na contagem abre o Contar palavras.
+        self._rotulo_palavras = QPushButton()
+        self._rotulo_palavras.setFlat(True)
+        self._rotulo_palavras.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._rotulo_palavras.setStyleSheet("QPushButton { border: none; padding: 0 8px; }")
+        self._rotulo_palavras.setToolTip("Contar palavras: páginas, palavras, caracteres, "
+                                         "parágrafos e linhas")
+        self._rotulo_palavras.clicked.connect(self._contar_palavras)
         self.controle_zoom = ControleZoom(self.comandos, self.painel)
         self.statusBar().addPermanentWidget(self._rotulo_palavras)
         self.statusBar().addPermanentWidget(self.controle_zoom)
@@ -298,6 +314,8 @@ class JanelaPrincipal(QMainWindow):
         self._timer.setInterval(ATRASO_ESTATISTICAS_MS)
         self._timer.timeout.connect(self.atualizar_estatisticas)
         self.painel.textChanged.connect(self._timer.start)
+        # Com selecao, a barra mostra "Palavras: n de N" (0.1.42).
+        self.painel.cursorPositionChanged.connect(self._timer.start)
         self._timer_comentarios = QTimer(self)
         self._timer_comentarios.setSingleShot(True)
         self._timer_comentarios.setInterval(ATRASO_ESTATISTICAS_MS)
@@ -971,12 +989,38 @@ class JanelaPrincipal(QMainWindow):
 
     # -- estatisticas e busca ----------------------------------------------
 
-    def atualizar_estatisticas(self) -> None:
+    def _texto_para_contar(self) -> str:
         # 0.1.13: com alteracoes controladas, o texto do modo (em Toda a marcacao, o final).
-        texto = self.revisoes.texto_para_contar() if hasattr(self, "revisoes") \
-            else self.painel.toPlainText()
-        contagem = contar(texto)
-        self._rotulo_palavras.setText(f"Palavras: {contagem.palavras}")
+        return self.revisoes.texto_para_contar() if hasattr(self, "revisoes")             else self.painel.toPlainText()
+
+    def atualizar_estatisticas(self) -> None:
+        contagem = contar(self._texto_para_contar())
+        texto = f"Palavras: {contagem.palavras}"
+        cursor = self.painel.textCursor()
+        if cursor.hasSelection():
+            # 0.1.42: a selecao, como o Word ("Palavras: 3 de 120"). Selecao enorme nao e' contada
+            # a cada movimento do cursor: o teto abaixo.
+            if cursor.selectionEnd() - cursor.selectionStart() <= SELECAO_MAXIMA_NA_BARRA:
+                selecionadas = contar(cursor.selectedText()).palavras
+                texto = f"Palavras: {selecionadas} de {contagem.palavras}"
+        self._rotulo_palavras.setText(texto)
+
+    def _calcular_estatisticas(self, incluir: bool):
+        return ed_estatisticas.contar(self.painel, incluir, self._texto_para_contar())
+
+    def _contar_palavras(self) -> None:
+        """Contar palavras (aba Revisão e barra de status): o dialogo com paginas, palavras,
+        caracteres, paragrafos e linhas."""
+        dialogos_modais.mostrar_estatisticas(self, self._calcular_estatisticas)
+        self.painel.setFocus()
+
+    def _ir_para(self) -> None:
+        """Ir para (Ctrl+G): o dialogo; o destino so' fecha quando o cursor foi."""
+        dialogos_modais.pedir_ir_para(
+            self, ir_para.TIPOS, "pagina",
+            lambda t: ir_para.itens(self.painel, t), lambda t: ir_para.total(self.painel, t),
+            lambda t, v: ir_para.ir_para(self.painel, t, v))
+        self.painel.setFocus()
 
     def _abrir_localizar(self) -> None:
         self.barra_busca.mostrar(substituir=False)
@@ -984,24 +1028,48 @@ class JanelaPrincipal(QMainWindow):
     def _abrir_substituir(self) -> None:
         self.barra_busca.mostrar(substituir=True)
 
-    def _procurar(self, texto: str, maiusculas: bool, palavra: bool, para_tras: bool) -> None:
-        achou = busca.localizar(self.painel, texto, Opcoes(maiusculas, palavra), para_tras)
-        self.barra_busca.dizer("" if achou else "Não encontrado")
+    def _consulta_da_busca_mudou(self) -> None:
+        """O texto ou as opcoes da barra mudaram: o realce e o contador recomecam."""
+        self._aviso_da_busca = ""
+        barra = self.barra_busca
+        realce = self.painel.realce
+        if barra.isHidden():
+            return
+        realce.definir(barra.texto(), barra.opcoes(), True, barra.destacar_todas())
 
-    def _substituir_um(self, texto: str, substituto: str, maiusculas: bool,
-                       palavra: bool) -> None:
-        achou = busca.substituir_atual(self.painel, texto, substituto,
-                                       Opcoes(maiusculas, palavra))
-        self.barra_busca.dizer("" if achou else "Não encontrado")
+    def _atualizar_rotulo_da_busca(self) -> None:
+        if self.barra_busca.isHidden():
+            return
+        self.barra_busca.dizer(self._aviso_da_busca or self.painel.realce.rotulo())
 
-    def _substituir_tudo(self, texto: str, substituto: str, maiusculas: bool,
-                         palavra: bool) -> None:
-        trocas = busca.substituir_todas(self.painel, texto, substituto,
-                                        Opcoes(maiusculas, palavra))
-        if trocas == 1:
-            self.barra_busca.dizer("1 substituição")
+    def _dizer_da_busca(self, texto: str) -> None:
+        self._aviso_da_busca = texto
+        self._atualizar_rotulo_da_busca()
+
+    def _aviso_do_achado(self, achado) -> str:
+        if achado.status in (busca.ERRO, busca.LIMITE):
+            return achado.mensagem
+        return "" if achado else "Não encontrado"
+
+    def _procurar(self, texto: str, para_tras: bool) -> None:
+        achado = busca.localizar_detalhe(self.painel, texto, self.barra_busca.opcoes(),
+                                         para_tras)
+        self._dizer_da_busca(self._aviso_do_achado(achado))
+
+    def _substituir_um(self, texto: str, substituto: str) -> None:
+        achado = busca.substituir_atual_detalhe(self.painel, texto, substituto,
+                                                self.barra_busca.opcoes())
+        self._dizer_da_busca(self._aviso_do_achado(achado))
+
+    def _substituir_tudo(self, texto: str, substituto: str) -> None:
+        troca = busca.substituir_todas_detalhe(self.painel, texto, substituto,
+                                               self.barra_busca.opcoes())
+        if troca.status in (busca.ERRO, busca.LIMITE):
+            self._dizer_da_busca(troca.mensagem)
+        elif troca.trocas == 1:
+            self._dizer_da_busca("1 substituição")
         else:
-            self.barra_busca.dizer(f"{trocas} substituições")
+            self._dizer_da_busca(f"{troca.trocas} substituições")
 
     # -- estado do documento -----------------------------------------------
 

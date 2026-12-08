@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
-                               QFormLayout, QLineEdit, QMessageBox, QRadioButton, QSpinBox,
-                               QWidget)
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+                               QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QListWidget, QMessageBox, QPushButton, QRadioButton, QSpinBox,
+                               QVBoxLayout, QWidget)
 
 from editdoc import APP
 from editdoc.modelo.pagina import CORPO_MINIMO_TW, TWIPS_POR_CM, Pagina
@@ -546,3 +548,146 @@ def pedir_link(pai: QWidget | None, texto: str, link=None, marcadores=(),
     if dialogo.exec() != QDialog.DialogCode.Accepted or not escolha:
         return None
     return escolha[0]
+
+
+# -- Ir para e Contar palavras (0.1.42) ---------------------------------------------------------
+
+def montar_dialogo_ir_para(pai: QWidget | None, tipos, tipo_inicial: str, itens_de, total_de,
+                           aplicar) -> QDialog:
+    """O dialogo Ir para (Ctrl+G), como o do Word: a lista do que procurar a esquerda, o destino
+    a direita. `itens_de(tipo)`: a lista de destinos (titulos, marcadores) ou None;
+    `total_de(tipo)`: quantos ha'; `aplicar(tipo, valor)`: vai (None) ou devolve a mensagem de
+    tela, que o dialogo mostra sem fechar. "Ir para" nao fecha o dialogo quando falha."""
+    dialogo = QDialog(pai)
+    dialogo.setWindowTitle(f"Ir para - {APP}")
+    lista = QListWidget()
+    lista.setAccessibleName("Ir para o quê")
+    for id_, rotulo in tipos:
+        lista.addItem(rotulo)
+        lista.item(lista.count() - 1).setData(Qt.ItemDataRole.UserRole, id_)
+    rotulo_do_campo = QLabel()
+    rotulo_do_campo.setWordWrap(True)
+    texto = QLineEdit()
+    texto.setAccessibleName("Número do destino")
+    escolha = QComboBox()
+    escolha.setEditable(True)
+    escolha.setAccessibleName("Destino")
+    mensagem = QLabel("")
+    mensagem.setAccessibleName("Resultado")
+    mensagem.setWordWrap(True)
+    ir = QPushButton("Ir para")
+    ir.setDefault(True)
+    fechar = QPushButton("Fechar")
+    fechar.clicked.connect(dialogo.reject)
+    dialogo._estado = {"lista": lista, "texto": texto, "escolha": escolha, "mensagem": mensagem,
+                       "ir": ir}
+
+    def tipo_atual() -> str:
+        item = lista.currentItem()
+        return item.data(Qt.ItemDataRole.UserRole) if item is not None else tipos[0][0]
+
+    def trocar_tipo() -> None:
+        tipo = tipo_atual()
+        mensagem.setText("")
+        itens = itens_de(tipo)
+        quantos = total_de(tipo)
+        rotulo = dict(tipos)[tipo]
+        if itens is not None:
+            escolha.clear()
+            escolha.addItems(itens)
+            escolha.setVisible(True)
+            texto.setVisible(False)
+            rotulo_do_campo.setText(f"{rotulo}: escolha na lista ({quantos}).")
+        else:
+            escolha.setVisible(False)
+            texto.setVisible(True)
+            texto.clear()
+            rotulo_do_campo.setText(f"{rotulo}: digite o número (1 a {quantos}). Use +n ou "
+                                    "-n para andar a partir do cursor." if quantos else
+                                    f"O documento não tem {rotulo.lower()}.")
+
+    def vai() -> None:
+        tipo = tipo_atual()
+        com_lista = not escolha.isHidden()
+        valor = escolha.currentText() if com_lista else texto.text()
+        if com_lista and escolha.currentIndex() >= 0 and tipo == "titulo":
+            valor = str(escolha.currentIndex() + 1)
+        problema = aplicar(tipo, valor)
+        mensagem.setText(problema or "")
+        if problema is None:
+            dialogo.accept()
+
+    lista.currentRowChanged.connect(lambda _i: trocar_tipo())
+    ir.clicked.connect(vai)
+    texto.returnPressed.connect(vai)
+    direita = QVBoxLayout()
+    direita.addWidget(rotulo_do_campo)
+    direita.addWidget(texto)
+    direita.addWidget(escolha)
+    direita.addWidget(mensagem)
+    direita.addStretch(1)
+    botoes = QHBoxLayout()
+    botoes.addStretch(1)
+    botoes.addWidget(ir)
+    botoes.addWidget(fechar)
+    corpo = QHBoxLayout()
+    corpo.addWidget(lista, 1)
+    corpo.addLayout(direita, 2)
+    coluna = QVBoxLayout(dialogo)
+    coluna.addLayout(corpo)
+    coluna.addLayout(botoes)
+    linha_inicial = next((i for i, (id_, _r) in enumerate(tipos) if id_ == tipo_inicial), 0)
+    lista.setCurrentRow(linha_inicial)
+    trocar_tipo()
+    return dialogo
+
+
+def pedir_ir_para(pai: QWidget | None, tipos, tipo_inicial: str, itens_de, total_de,
+                  aplicar) -> bool:
+    """Abre o Ir para; True se foi a algum destino."""
+    dialogo = montar_dialogo_ir_para(pai, tipos, tipo_inicial, itens_de, total_de, aplicar)
+    return dialogo.exec() == QDialog.DialogCode.Accepted
+
+
+def montar_dialogo_estatisticas(pai: QWidget | None, calcular) -> QDialog:
+    """O dialogo Contar palavras: a lista do que foi contado e "Incluir notas de rodapé, notas de
+    fim e caixas de texto". `calcular(incluir)` devolve (Estatisticas, da_selecao)."""
+    dialogo = QDialog(pai)
+    dialogo.setWindowTitle(f"Contar palavras - {APP}")
+    titulo = QLabel()
+    grade = QFormLayout()
+    valores: dict[str, QLabel] = {}
+    incluir = QCheckBox("Incluir notas de rodapé, notas de fim e caixas de texto")
+    incluir.setChecked(True)
+    fechar = QPushButton("Fechar")
+    fechar.setDefault(True)
+    fechar.clicked.connect(dialogo.accept)
+    dialogo._estado = {"titulo": titulo, "valores": valores, "incluir": incluir}
+
+    def atualizar() -> None:
+        estatisticas, selecao = calcular(incluir.isChecked())
+        titulo.setText("Contagem da seleção" if selecao else "Contagem do documento")
+        incluir.setEnabled(not selecao)
+        for rotulo, valor in estatisticas.linhas_do_dialogo():
+            texto = f"{valor:,}".replace(",", ".")
+            if rotulo in valores:
+                valores[rotulo].setText(texto)
+            else:
+                celula = QLabel(texto)
+                celula.setAccessibleName(rotulo)
+                celula.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                valores[rotulo] = celula
+                grade.addRow(f"{rotulo}:", celula)
+
+    incluir.toggled.connect(lambda _v: atualizar())
+    coluna = QVBoxLayout(dialogo)
+    coluna.addWidget(titulo)
+    coluna.addLayout(grade)
+    coluna.addWidget(incluir)
+    coluna.addWidget(fechar, 0, Qt.AlignmentFlag.AlignRight)
+    atualizar()
+    return dialogo
+
+
+def mostrar_estatisticas(pai: QWidget | None, calcular) -> None:
+    montar_dialogo_estatisticas(pai, calcular).exec()

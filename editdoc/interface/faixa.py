@@ -61,7 +61,8 @@ ROTULOS = {
     "diminuir_recuo": "◂ Recuo", "aumentar_recuo": "Recuo ▸",
     "alinhar_esquerda": "Esquerda", "centralizar": "Centro",
     "alinhar_direita": "Direita", "justificar": "Justificar",
-    "localizar": "Localizar", "substituir": "Substituir",
+    "localizar": "Localizar", "substituir": "Substituir", "ir_para": "Ir para",
+    "contar_palavras": "Contar palavras",
     "selecionar_tudo": "Selecionar", "quebra_pagina": "Quebra",
     "excluir_tabela": "Excluir tabela", "inserir_imagem": "Imagem",
     "tamanho_imagem": "Tamanho da imagem", "inserir_link": "Link", "remover_link": "Remover link",
@@ -468,8 +469,10 @@ class Faixa(QFrame):
                 "alinhar_esquerda", "centralizar", "alinhar_direita", "justificar",
                 "espaco_1", "espaco_115", "espaco_15", "espaco_2", "marcas_formatacao")]))
         edicao = GrupoFaixa(
-            "Edição", _linha([_botao(c, i) for i in ("localizar", "substituir", "selecionar_tudo")]),
-            _menu("Edição", [c.acao(i) for i in ("localizar", "substituir", "selecionar_tudo")]))
+            "Edição", _linha([_botao(c, i) for i in ("localizar", "substituir", "ir_para",
+                                                       "selecionar_tudo")]),
+            _menu("Edição", [c.acao(i) for i in ("localizar", "substituir", "ir_para",
+                                                  "selecionar_tudo")]))
         extras = [c.acao(i) for i in ("criar_estilo", "modificar_estilo", "atualizar_estilo",
                                       "limpar_formatacao", "painel_estilos")]
         self.galeria = GaleriaEstilos(extras)
@@ -645,13 +648,10 @@ class Faixa(QFrame):
         alteracoes = self._grupo_alteracoes(c)
         # Revisao de texto (0.1.36): o botao Ortografia (F7), como no Word.
         botao_ortografia = _botao(c, "ortografia")
-        # A segunda linha, vazia, tem a altura de um botao: sem isso o titulo do grupo fica mais
-        # alto que o dos outros.
-        espaco = QWidget()
-        espaco.setFixedSize(1, botao_ortografia.sizeHint().height())
+        # Contar palavras (0.1.42): na segunda linha, como o Word.
         texto = GrupoFaixa(
-            "Revisão de texto", _duas_linhas([botao_ortografia], [espaco]),
-            _menu("Texto", [c.acao("ortografia")]))
+            "Revisão de texto", _duas_linhas([botao_ortografia], [_botao(c, "contar_palavras")]),
+            _menu("Texto", [c.acao("ortografia"), c.acao("contar_palavras")]))
         # Recolhe primeiro o grupo Controle, depois Alteracoes, depois Comentarios e, por
         # ultimo, a Revisao de texto.
         linha = LinhaDeGrupos([texto, comentarios, controle, alteracoes],

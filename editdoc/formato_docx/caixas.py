@@ -124,6 +124,18 @@ def _texto_simples(caixa) -> str:
     return "\n".join(linhas)
 
 
+def texto_da_caixa(obj: ObjetoOpaco | None) -> str:
+    """O texto da caixa de texto (o que o Word mostra: o do Choice), "" se o objeto nao tem
+    caixa ou o XML nao le' (0.1.42: contar palavras)."""
+    if obj is None or b"txbxContent" not in obj.xml:
+        return ""
+    try:
+        principal = _principal(_parse(obj.xml))
+    except Exception:  # noqa: BLE001 - objeto estranho: sem texto, nao derruba a contagem
+        return ""
+    return "" if principal is None else _texto_simples(principal)
+
+
 def _motivo(caixa) -> str:
     """Por que o conteudo nao e' editavel ("" se e')."""
     for x in caixa.iter():

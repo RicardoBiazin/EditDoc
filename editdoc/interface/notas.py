@@ -1270,5 +1270,7 @@ def _desenhar_notas_da_pagina(painter, layout, n: int, p: int, dx: float, largur
             # Corretor ortografico: o sublinhado do texto da nota, so' na tela.
             from editdoc.interface import ortografia as ui_ortografia
             ui_ortografia.desenhar(painter, nota.doc, ctx.clip)
+            from editdoc.interface import realce_busca as ui_realce
+            ui_realce.desenhar(painter, nota.doc, ctx.clip)
         painter.restore()
     painter.restore()
