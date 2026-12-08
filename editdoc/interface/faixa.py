@@ -95,6 +95,10 @@ ROTULOS = {
     "inserir_linha_abaixo": "Linha abaixo", "inserir_coluna_esquerda": "Coluna à esquerda",
     "inserir_coluna_direita": "Coluna à direita", "excluir_linha": "Excluir linha",
     "excluir_coluna": "Excluir coluna",
+    "mala_fonte": "Selecionar Dados", "mala_campo": "Inserir Campo",
+    "mala_previa": "Visualizar Resultados", "mala_primeiro": "|◂", "mala_anterior": "◂",
+    "mala_proximo": "▸", "mala_ultimo": "▸|", "mala_ir": "Ir ao Registro",
+    "mala_mesclar": "Editar Documentos Individuais", "mala_pdf": "Mesclar em PDF",
 }
 
 #: Nome da aba contextual do cabecalho e do rodape.
@@ -104,8 +108,10 @@ ABA_TABELA = "Layout da Tabela"
 ABA_REVISAO = "Revisão"
 #: Notas de rodape e de fim (0.1.10), na ordem do Word (entre Layout e Revisao).
 ABA_REFERENCIAS = "Referências"
-ABAS = ("Página Inicial", "Inserir", "Layout", ABA_REFERENCIAS, ABA_REVISAO, "Exibir",
-        ABA_CABECALHO, ABA_TABELA)
+#: Mala direta, na ordem do Word (entre Referencias e Revisao).
+ABA_CORRESPONDENCIAS = "Correspondências"
+ABAS = ("Página Inicial", "Inserir", "Layout", ABA_REFERENCIAS, ABA_CORRESPONDENCIAS, ABA_REVISAO,
+        "Exibir", ABA_CABECALHO, ABA_TABELA)
 
 
 class BotaoAcao(QToolButton):
@@ -395,6 +401,7 @@ class Faixa(QFrame):
         self._inserir = self._montar_inserir(c)
         self._layout = self._montar_layout(c)
         self._referencias = self._montar_referencias(c)
+        self._correspondencias = self._montar_correspondencias(c)
         self._revisao = self._montar_revisao(c)
         self._exibir = self._montar_exibir(c)
         self._tabela = self._montar_tabela(c)
@@ -436,7 +443,8 @@ class Faixa(QFrame):
 
         # Na ordem de ABAS: o indice da aba e' o da pagina do QStackedWidget.
         for widget in (self._pagina_inicial, self._inserir, self._layout, self._referencias,
-                       self._revisao, self._exibir, self._cabecalho, self._tabela):
+                       self._correspondencias, self._revisao, self._exibir, self._cabecalho,
+                       self._tabela):
             self._conteudo.addWidget(widget)
         self._abas.currentChanged.connect(self._conteudo.setCurrentIndex)
         self._abas.currentChanged.connect(self._lembrar_aba)
@@ -636,6 +644,29 @@ class Faixa(QFrame):
                 "opcoes_notas")]))
         linha = LinhaDeGrupos([sumario, notas, legendas, indice_remissivo],
                               [indice_remissivo, legendas, notas, sumario])
+        linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
+        self._linhas.append(linha)
+        return linha
+
+    def _montar_correspondencias(self, c: Comandos) -> LinhaDeGrupos:
+        """Correspondencias: mala direta, como no Word (fonte, campos, visualizar, concluir)."""
+        dados = GrupoFaixa(
+            "Mala Direta", _duas_linhas(
+                [_botao(c, "mala_fonte")], [_botao(c, "mala_campo")]),
+            _menu("Mala Direta", [c.acao("mala_fonte"), c.acao("mala_campo")]))
+        visualizar = GrupoFaixa(
+            "Visualizar Resultados", _duas_linhas(
+                [_botao(c, "mala_previa"), _botao(c, "mala_ir")],
+                [_botao(c, "mala_primeiro"), _botao(c, "mala_anterior"), _botao(c, "mala_proximo"),
+                 _botao(c, "mala_ultimo")]),
+            _menu("Visualizar Resultados", [c.acao(i) for i in (
+                "mala_previa", "mala_ir", "mala_primeiro", "mala_anterior", "mala_proximo",
+                "mala_ultimo")]))
+        concluir_acoes = [c.acao("mala_mesclar"), c.acao("mala_pdf")]
+        concluir = GrupoFaixa(
+            "Concluir", _duas_linhas([_menu("Concluir e Mesclar", concluir_acoes)], []),
+            _menu("Concluir e Mesclar", concluir_acoes))
+        linha = LinhaDeGrupos([dados, visualizar, concluir], [concluir, visualizar, dados])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha

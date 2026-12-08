@@ -184,6 +184,17 @@ class JanelaPrincipal(QMainWindow):
                                      "referencia_cruzada": self.referencia_cruzada,
                                      "entrada_indice": self.marcar_entrada_indice,
                                      "indice": self.inserir_indice,
+                                     # Mala direta: o controle e' criado logo abaixo.
+                                     "mala_fonte": lambda: self.mala_direta.selecionar_fonte(),
+                                     "mala_campo": lambda: self.mala_direta.inserir_campo(),
+                                     "mala_previa": lambda: self.mala_direta.alternar_previa(),
+                                     "mala_primeiro": lambda: self.mala_direta.navegar("primeiro"),
+                                     "mala_anterior": lambda: self.mala_direta.navegar("anterior"),
+                                     "mala_proximo": lambda: self.mala_direta.navegar("proximo"),
+                                     "mala_ultimo": lambda: self.mala_direta.navegar("ultimo"),
+                                     "mala_ir": lambda: self.mala_direta.ir_ao_registro(),
+                                     "mala_mesclar": lambda: self.mala_direta.mesclar(),
+                                     "mala_pdf": lambda: self.mala_direta.mesclar(pdf=True),
                                  }, ao_exibir={
                                      "criar_estilo": self.criar_estilo,
                                      "modificar_estilo": self.modificar_estilo,
@@ -209,6 +220,9 @@ class JanelaPrincipal(QMainWindow):
                                                   "rejeitar_autor", "revisao_anterior",
                                                   "revisao_proxima", "painel_revisoes")},
                                  })
+        # Mala direta: a fonte de dados e a visualizacao valem para esta janela.
+        from editdoc.interface.mala_direta_janela import MalaDireta
+        self.mala_direta = MalaDireta(self)
         self.botao_arquivo = BotaoArquivo(self.comandos, self._recentes, self._abrir_recente)
         self.faixa = Faixa(self.comandos, self.painel, self.botao_arquivo)
         self.regua = Regua(self.painel)

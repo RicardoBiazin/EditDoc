@@ -364,6 +364,24 @@ DEFINICOES = (
                    "a página de cada uma"),
     Definicao("atualizar_indice", "Atualizar índice", (),
               dica="Atualizar o índice remissivo: as entradas marcadas e os números de página"),
+    # Correspondencias: mala direta.
+    Definicao("mala_fonte", "Selecionar fonte de dados...", (),
+              dica="Escolher a fonte de dados da mala direta: um arquivo CSV ou uma planilha .xlsx"),
+    Definicao("mala_campo", "Inserir campo de mesclagem...", (),
+              dica="Inserir no cursor um campo de mesclagem (MERGEFIELD) com um campo da fonte de dados"),
+    Definicao("mala_previa", "Visualizar resultados", (), True,
+              "Visualizar resultados: mostrar o texto do documento com os valores do registro, "
+              "sem alterar o arquivo"),
+    Definicao("mala_primeiro", "Primeiro registro", (), dica="Visualizar o primeiro registro"),
+    Definicao("mala_anterior", "Registro anterior", (), dica="Visualizar o registro anterior"),
+    Definicao("mala_proximo", "Próximo registro", (), dica="Visualizar o próximo registro"),
+    Definicao("mala_ultimo", "Último registro", (), dica="Visualizar o último registro"),
+    Definicao("mala_ir", "Ir ao registro...", (), dica="Visualizar um registro pelo número"),
+    Definicao("mala_mesclar", "Editar documentos individuais...", (),
+              dica="Gerar um documento novo, sem salvar, com uma cópia do documento para cada "
+                   "registro da fonte de dados"),
+    Definicao("mala_pdf", "Mesclar e exportar PDF...", (),
+              dica="Gerar os documentos mesclados e abrir a exportação do resultado em PDF"),
     Definicao("atualizar_campos", "Atualizar campos", ("F9",),
               dica="Atualizar os números das legendas, as referências cruzadas e as páginas "
                    "citadas (F9)"),
@@ -703,6 +721,10 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     executores["inserir_indice"] = lambda: _chamar(inserir, "indice")
     executores["atualizar_indice"] = lambda: ed_indice.atualizar_indice(editor)
     executores["atualizar_campos"] = lambda: ed_referencias.atualizar_campos(editor)
+    # Mala direta: a fonte, os dialogos e a janela do resultado sao da janela.
+    for id_ in ("mala_fonte", "mala_campo", "mala_previa", "mala_primeiro", "mala_anterior",
+                "mala_proximo", "mala_ultimo", "mala_ir", "mala_mesclar", "mala_pdf"):
+        executores[id_] = lambda i=id_: _chamar(inserir, i)
     return executores
 
 
