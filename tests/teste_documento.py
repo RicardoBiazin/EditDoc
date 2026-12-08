@@ -192,7 +192,7 @@ def testar_recusa_de_extensoes(tmp: pathlib.Path) -> None:
     esperados = {
         "antigo.doc": "97-2003",
         "macro.docm": "macros",
-        "modelo.dotx": "Modelos",
+        "modelo.dotm": "Modelos",  # 0.1.43: o .dotx abre como documento novo; o .dotm segue recusado
         "texto.txt": "apenas arquivos .docx",
     }
     mensagens: list[str] = []

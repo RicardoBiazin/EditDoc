@@ -52,6 +52,7 @@ novas com os mesmos conteudos.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from dataclasses import replace
@@ -128,6 +129,18 @@ MIME_NOTAS = "application/x-editdoc-notas"
 ESQUEMAS_PROIBIDOS = ("javascript", "vbscript", "data")
 
 
+def _editavel(funcao):
+    """Metodo que muda o documento: com o painel em somente leitura (0.1.43, documento protegido
+    ou marcado como final), nao faz nada e avisa na barra de status."""
+    @functools.wraps(funcao)
+    def interna(self, *args, **kwargs):
+        if self.somente_leitura:
+            self.mensagem.emit(self.motivo_somente_leitura)
+            return None
+        return funcao(self, *args, **kwargs)
+    return interna
+
+
 def abrir_no_sistema(url: str) -> bool:
     """Abre o endereco no programa padrao do Windows (navegador, e-mail)."""
     return QDesktopServices.openUrl(QUrl(url, QUrl.ParsingMode.TolerantMode))
@@ -158,6 +171,11 @@ class PainelDocumento(VistaPaginas):
     modoFaixaAlterado = Signal()
     #: Os comentarios mudaram (0.1.6): o painel lateral redesenha.
     comentariosAlterados = Signal()
+
+    #: Somente leitura (0.1.43): documento protegido contra edicao ou marcado como final. A janela
+    #: liga; o teclado, o mouse, a colagem e os metodos de edicao daqui recusam e dizem por que.
+    somente_leitura = False
+    motivo_somente_leitura = "O documento está protegido contra edição."
 
     def __init__(self, fonte: str, tamanho: float, parent=None) -> None:
         layout = LayoutPaginado(Pagina(), fonte, float(tamanho))
@@ -245,6 +263,7 @@ class PainelDocumento(VistaPaginas):
         self._cursor = QTextCursor(self.layout_pag.doc)
         self._depois_de_mover()
 
+    @_editavel
     def undo(self) -> None:
         doc = self.document()
         if doc.isUndoAvailable():
@@ -256,6 +275,7 @@ class PainelDocumento(VistaPaginas):
                 doc.undo(self._cursor)
             self._depois_do_desfazer(antes)
 
+    @_editavel
     def redo(self) -> None:
         doc = self.document()
         if doc.isRedoAvailable():
@@ -363,6 +383,7 @@ class PainelDocumento(VistaPaginas):
         QApplication.clipboard().setMimeData(md)
         return True
 
+    @_editavel
     def cut(self) -> None:
         self.copy()
         if self._cursor.hasSelection():
@@ -371,6 +392,7 @@ class PainelDocumento(VistaPaginas):
             self._remover_selecao()
             self._depois_de_mover()
 
+    @_editavel
     def paste(self) -> None:
         md = QApplication.clipboard().mimeData()
         if md is None:
@@ -588,6 +610,7 @@ class PainelDocumento(VistaPaginas):
         modelo.cabecalhos, modelo.rodapes, modelo.secao.chaves = \
             faixas.faixas_da_secao(modelo.secao.chaves)
 
+    @_editavel
     def entrar_na_faixa(self, onde: str, indice: int | None = None,
                         ponto: QPointF | None = None) -> None:
         """Edita o cabecalho (ou rodape) da pagina `indice` (padrao: a do caret)."""
@@ -611,6 +634,7 @@ class PainelDocumento(VistaPaginas):
             return None
         return lay.vinculada(secao, self._edicao.onde, lay.tipo_da_folha(self._pagina_edicao))
 
+    @_editavel
     def alternar_vinculo(self) -> bool:
         """Liga ou desliga "Vincular ao anterior" no cabecalho (ou rodape) em edicao, como o
         Word: desligar copia o da anterior para a secao; ligar apaga o proprio da secao (com
@@ -679,6 +703,7 @@ class PainelDocumento(VistaPaginas):
         self._altura_doc_anterior = None
         self._atualizar_geometria()
 
+    @_editavel
     def entrar_na_nota(self, nota, pos: int | None = None) -> None:
         """Edita a nota no lugar (0.1.10), com o cursor em `pos` (padrao: o fim do texto)."""
         if self._edicao is not None:
@@ -847,6 +872,7 @@ class PainelDocumento(VistaPaginas):
         # 0.1.27: sem o deslocamento do recuo negativo (interface/desvio.py).
         return round(pq_estilos.recuo_esquerdo_real(bf)), real if real is not None else 0
 
+    @_editavel
     def definir_recuos_do_paragrafo(self, esquerdo_tw: int, primeira_tw: int) -> None:
         """Um passo de desfazer: recuos do paragrafo do caret."""
         bf = QTextBlockFormat(self._cursor.blockFormat())
@@ -858,6 +884,7 @@ class PainelDocumento(VistaPaginas):
         self._cursor.endEditBlock()
         self._depois_de_formato()
 
+    @_editavel
     def inserir_quebra_de_pagina(self) -> None:
         """Ctrl+Enter: o texto depois do caret comeca no topo da proxima pagina.
 
@@ -922,6 +949,7 @@ class PainelDocumento(VistaPaginas):
             bf.clearProperty(PROP_ESTRUTURAL)
             self._cursor.setBlockFormat(bf)
 
+    @_editavel
     def _inserir(self, texto: str) -> None:
         # Selecao com ancora de comentario (0.1.6): apagar e digitar sao um passo so'.
         estrutural = self._estrutural() or (self._cursor.hasSelection() and self._no_corpo())
@@ -980,6 +1008,7 @@ class PainelDocumento(VistaPaginas):
                 return k
         return None
 
+    @_editavel
     def editar_caixa(self, pos: int | None = None) -> bool:
         """Abre o editor do texto da caixa de texto (0.1.5). True se o texto mudou."""
         from editdoc.interface import dialogo_caixa
@@ -993,6 +1022,7 @@ class PainelDocumento(VistaPaginas):
             self.viewport().update()
         return mudou
 
+    @_editavel
     def _quebrar(self, quebra: bool) -> None:
         if not quebra and self._cursor.hasSelection() and \
                 self._cursor.selectionEnd() - self._cursor.selectionStart() == 1 and \
@@ -1030,6 +1060,7 @@ class PainelDocumento(VistaPaginas):
         self._cursor.endEditBlock()
         self._depois_de_mover()
 
+    @_editavel
     def _tab_na_tabela(self, para_tras: bool) -> None:
         """Tab vai para a proxima celula e seleciona o conteudo dela, como no Word.
         Na ultima celula, Tab cria uma linha no fim. Shift+Tab volta."""
@@ -1117,6 +1148,7 @@ class PainelDocumento(VistaPaginas):
         if not self._cursor.hasSelection() and self._depois_da_quebra(self._cursor.position()):
             self._cursor.setPosition(self._cursor.position() - 1)
 
+    @_editavel
     def inserir_quebra_de_secao(self, tipo: str) -> bool:
         """Layout > Quebras > Quebra de secao (0.1.12): o paragrafo se parte no cursor; a
         primeira parte termina numa secao nova com as propriedades da secao do cursor (papel,
@@ -1181,6 +1213,7 @@ class PainelDocumento(VistaPaginas):
         self._depois_de_mover()
         return True
 
+    @_editavel
     def _apagar(self, anterior: bool, palavra: bool = False) -> None:
         if ed_revisoes.controle_ligado(self) and not self._cursor.hasSelection() and not palavra \
                 and not self._secao_em(self._cursor.position() - (1 if anterior else 0)):
@@ -1303,8 +1336,54 @@ class PainelDocumento(VistaPaginas):
             return
         super().keyPressEvent(ev)
 
+    def _tecla_so_leitura(self, ev: QKeyEvent) -> bool:
+        """Somente leitura (0.1.43): so' navegar (setas, Home, End, PageUp, PageDown, Ctrl+A);
+        qualquer tecla de edicao e' engolida, com o aviso na barra de status."""
+        k = ev.key()
+        mod = ev.modifiers()
+        ctrl = bool(mod & Ctrl)
+        modo = Selecionar if mod & Shift else Mover
+        if mod & Alt:
+            return False
+        if k == Key.Key_Escape and not self._no_corpo():
+            self.sair_da_faixa()
+        elif ctrl and k == Key.Key_A:
+            self.selectAll()
+        elif ctrl and k in (Key.Key_Home, Key.Key_End):
+            self._cursor.movePosition(M.Start if k == Key.Key_Home else M.End, modo)
+            self._depois_de_mover()
+        elif ctrl and k in (Key.Key_Left, Key.Key_Right):
+            self._cursor.movePosition(M.WordLeft if k == Key.Key_Left else M.WordRight, modo)
+            self._depois_de_mover()
+        elif ctrl:
+            return False  # atalho de comando (Ctrl+C, Ctrl+F...): ja' passou pelas acoes
+        elif k == Key.Key_Left:
+            self._mover_horizontal(False, modo)
+        elif k == Key.Key_Right:
+            self._mover_horizontal(True, modo)
+        elif k in (Key.Key_Up, Key.Key_Down):
+            self._cursor.movePosition(M.Up if k == Key.Key_Up else M.Down, modo)
+            self._depois_de_mover()
+        elif k == Key.Key_Home:
+            self._cursor.movePosition(M.StartOfLine, modo)
+            self._depois_de_mover()
+        elif k == Key.Key_End:
+            self._cursor.movePosition(M.EndOfLine, modo)
+            self._antes_da_quebra()
+            self._depois_de_mover()
+        elif k in (Key.Key_PageUp, Key.Key_PageDown):
+            self._pagina_do_teclado(anterior=(k == Key.Key_PageUp), modo=modo)
+        elif k in (Key.Key_Return, Key.Key_Enter, Key.Key_Backspace, Key.Key_Delete, Key.Key_Tab,
+                   Key.Key_Backtab) or (ev.text() and ev.text().isprintable()):
+            self.mensagem.emit(self.motivo_somente_leitura)
+        else:
+            return False
+        return True
+
     def _tecla(self, ev: QKeyEvent) -> bool:
         """Teclas de edicao e navegacao. True se o evento foi tratado."""
+        if self.somente_leitura:
+            return self._tecla_so_leitura(ev)
         k = ev.key()
         mod = ev.modifiers()
         ctrl = bool(mod & Ctrl)
@@ -1404,7 +1483,7 @@ class PainelDocumento(VistaPaginas):
         # Sem pre-edicao (IME de CJK nao e' alvo do M3): so' o texto confirmado entra.
         texto = ev.commitString()
         if texto:
-            self._inserir(texto)
+            self._inserir(texto)  # em somente leitura, _inserir recusa e avisa
         ev.accept()
 
     # ----- mouse -----------------------------------------------------------
@@ -1516,6 +1595,8 @@ class PainelDocumento(VistaPaginas):
     def alca_flutuante_em(self, p: QPointF) -> str | None:
         """Nome da alca do objeto flutuante selecionado sob o ponto ("no", "n", "ne", "e",
         "se", "s", "so", "o"), ou None."""
+        if self.somente_leitura:
+            return None
         from editdoc.interface.vista_paginas import alcas_do_retangulo
         pos = self._posicao_flutuante_selecionado()
         r = self.retangulo_flutuante_na_tela(pos) if pos is not None else None
@@ -1531,6 +1612,7 @@ class PainelDocumento(VistaPaginas):
         fx, fy, _fw, _fh = m.folha_na_tela(n)
         return (p.x() - fx) / m.escala, (p.y() - fy) / m.escala
 
+    @_editavel
     def _iniciar_arraste(self, pos: int, p: QPointF, alca: str | None) -> None:
         achado = self.objeto_na_folha(pos)
         if achado is None:
@@ -1645,6 +1727,7 @@ class PainelDocumento(VistaPaginas):
             self._cursor.setPosition(pos + 1, Selecionar)
             self._depois_de_mover()
 
+    @_editavel
     def mover_objeto_selecionado(self, dx_tw: float, dy_tw: float) -> bool:
         """Desloca o objeto flutuante selecionado (setas). Um passo de desfazer. Sem reancorar:
         o teclado nunca leva o objeto para outro paragrafo."""
@@ -1711,6 +1794,7 @@ class PainelDocumento(VistaPaginas):
     def _documentos_do_arquivo(self) -> list:
         return [self.layout_pag.doc] + [f.doc for f in self.layout_pag.faixas.todas()]
 
+    @_editavel
     def definir_quebra_do_selecionado(self, quebra: str) -> bool:
         """Troca a quebra de texto do objeto selecionado (galeria "Quebra de texto"). Um passo
         de desfazer. False (com recado na barra de status) se nao puder."""
@@ -1764,6 +1848,7 @@ class PainelDocumento(VistaPaginas):
                 "posicao_em": posicao_em, "imagem": imagem or bool(est and est.imagem),
                 "zero": (bool(est) and est.largura == 0, bool(est) and est.altura == 0)}
 
+    @_editavel
     def aplicar_posicao_tamanho(self, escolha: dict) -> bool:
         """Aplica o que o dialogo devolveu ao objeto selecionado. Um passo de desfazer."""
         from editdoc.edicao import objetos as ed_objetos
@@ -1841,7 +1926,7 @@ class PainelDocumento(VistaPaginas):
 
     def alca_em(self, p: QPointF) -> tuple[int, str, QRectF] | None:
         """(imagem, canto, retangulo) se o ponto esta' numa alca da imagem selecionada."""
-        if not self._no_corpo():
+        if not self._no_corpo() or self.somente_leitura:
             return None
         pos = self.objeto_na_linha_selecionado()
         if pos is None:
@@ -2184,7 +2269,7 @@ class PainelDocumento(VistaPaginas):
         # a palavra sob o ponteiro; pelo teclado (tecla de menu), a do caret. Vale tambem na
         # edicao do cabecalho, do rodape e da nota (cada um com o documento dele).
         pos = self._posicao_para_ortografia(ev)
-        if pos is not None:
+        if pos is not None and not self.somente_leitura:
             self.ortografia.montar_menu(menu, pos, doc=doc)
         menu.addAction("Desfazer", self.undo).setEnabled(doc.isUndoAvailable())
         menu.addAction("Refazer", self.redo).setEnabled(doc.isRedoAvailable())

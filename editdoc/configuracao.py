@@ -61,6 +61,9 @@ def padrao() -> dict:
         # que o arquivo marca (w:lang) e, na falta, pt-BR; senao, a etiqueta do idioma ("en-US").
         "ortografia_ligada": True,
         "ortografia_idioma": "auto",
+        # Modelos (0.1.43): a pasta dos modelos .dotx do usuario. Vazio = a pasta "Modelos" dentro
+        # dos dados do aplicativo (`pasta_de_modelos`).
+        "pasta_modelos": "",
     }
 
 
@@ -87,6 +90,7 @@ _VALIDOS = {
     "nome_usuario": _texto_valido(255),
     "iniciais": _texto_valido(9),
     "ortografia_idioma": lambda v: v == "auto" or normalizar_etiqueta(v) == v,
+    "pasta_modelos": lambda v: len(v) <= 1000 and v.isprintable(),
 }
 
 
@@ -115,6 +119,14 @@ def validar(valores: dict) -> dict:
 
 def caminho() -> pathlib.Path:
     return log_interno.pasta() / "config.json"
+
+
+def pasta_de_modelos(valores: dict | None = None) -> pathlib.Path:
+    """A pasta dos modelos do usuario (0.1.43): a das Opcoes, ou `Modelos` nos dados do
+    aplicativo. Nao cria a pasta (quem grava um modelo cria)."""
+    escolhida = (valores if valores is not None else carregar()).get("pasta_modelos", "")
+    escolhida = escolhida.strip() if isinstance(escolhida, str) else ""
+    return pathlib.Path(escolhida) if escolhida else log_interno.pasta() / "Modelos"
 
 
 def carregar() -> dict:

@@ -75,7 +75,14 @@ class ControleDeRevisoes(QObject):
     def _mensagem(self, texto: str) -> None:
         self.janela.statusBar().showMessage(texto, 6000)
 
+    def _pode(self, id_: str) -> bool:
+        """A protecao do documento (0.1.43) deixa este comando? Os botoes do painel de revisoes
+        nao passam por `Comandos`, entao a trava tambem e' aqui."""
+        return self.janela.protecao.permite(id_)
+
     def alternar_controle(self) -> None:
+        if not self._pode("controlar_alteracoes"):
+            return
         ligado = not ed.controle_ligado(self.painel)
         ed.definir_controle(self.painel, ligado)
         self._mensagem("Controlar alterações ligado: o que você mudar fica marcado."
@@ -143,6 +150,8 @@ class ControleDeRevisoes(QObject):
     # -- aceitar, rejeitar, navegar ---------------------------------------------------------
     def atual(self, aceitar: bool) -> bool:
         """A alteracao do cursor, ou as da selecao; depois vai para a proxima."""
+        if not self._pode("aceitar_revisao" if aceitar else "rejeitar_revisao"):
+            return False
         c = self.painel.textCursor()
         item = ed.no_cursor(self.painel)
         if c.hasSelection() and (item is None or (item.inicio, item.fim) != (
@@ -160,6 +169,8 @@ class ControleDeRevisoes(QObject):
         return bool(res.resolvidas)
 
     def todas(self, aceitar: bool, autor: str | None = None) -> int:
+        if not self._pode("aceitar_todas" if aceitar else "rejeitar_todas"):
+            return 0
         total = ed.Resultado()
         for doc in ed.documentos(self.painel):
             res = ed.resolver(self.painel, aceitar, autor_=autor, doc=doc)
@@ -169,6 +180,8 @@ class ControleDeRevisoes(QObject):
         return total.resolvidas
 
     def do_autor(self, aceitar: bool) -> int:
+        if not self._pode("aceitar_todas" if aceitar else "rejeitar_todas"):
+            return 0
         autores = sorted({i.autor for doc in ed.documentos(self.painel) for i in ed.listar(doc)})
         if not autores:
             self._mensagem("Não há alterações no documento.")
@@ -201,6 +214,8 @@ class ControleDeRevisoes(QObject):
         self.painel.setFocus()
 
     def _resolver_da_lista(self, indice: int, aceitar: bool) -> None:
+        if not self._pode("aceitar_revisao" if aceitar else "rejeitar_revisao"):
+            return
         if 0 <= indice < len(self._itens):
             res = ed.resolver(self.painel, aceitar, item=self._itens[indice])
             self._informar(res, aceitar)

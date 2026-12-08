@@ -104,7 +104,7 @@ from editdoc.formato_docx import revisoes as fx_revisoes
 from editdoc.formato_docx.avisos import Aviso, Coletor
 from editdoc.formato_docx.erros import ErroDocx
 from editdoc.formato_docx.nomes import (A_NS, CP, CT_APP, CT_CABECALHO, CT_CONFIG, CT_CORE,
-                                        CT_DOCUMENTO, CT_ESTILOS, CT_NUMERACAO, CT_RELS,
+                                        CT_DOCUMENTO, CT_ESTILOS, CT_MODELO, CT_NUMERACAO, CT_RELS,
                                         CT_RODAPE, CT_XML, DC, DCT, EP, MC_NS, PIC_NS, PKG_CT, PKG_REL,
                                         R_NS, RT, RT_CABECALHO, RT_CORE, RT_IMAGEM, RT_RODAPE,
                                         URI_IMAGEM, W, WP_NS, XML_NS, XSI, q)
@@ -1303,7 +1303,7 @@ def _app_xml() -> bytes:
 
 
 def _content_types_xml(extensoes_de_imagem: set[str] = frozenset(),
-                       extras: list[tuple[str, str]] = ()) -> bytes:
+                       extras: list[tuple[str, str]] = (), como_modelo: bool = False) -> bytes:
     raiz = etree.Element("{%s}Types" % PKG_CT, nsmap={None: PKG_CT})
     etree.SubElement(raiz, "{%s}Default" % PKG_CT, Extension="rels", ContentType=CT_RELS)
     etree.SubElement(raiz, "{%s}Default" % PKG_CT, Extension="xml", ContentType=CT_XML)
@@ -1311,7 +1311,7 @@ def _content_types_xml(extensoes_de_imagem: set[str] = frozenset(),
         if extensao in extensoes_de_imagem:
             etree.SubElement(raiz, "{%s}Default" % PKG_CT, Extension=extensao, ContentType=tipo)
     overrides = {
-        "/word/document.xml": CT_DOCUMENTO,
+        "/word/document.xml": CT_MODELO if como_modelo else CT_DOCUMENTO,
         "/word/styles.xml": CT_ESTILOS,
         "/word/numbering.xml": CT_NUMERACAO,
         "/word/settings.xml": CT_CONFIG,
@@ -1385,8 +1385,11 @@ def _extensoes_usadas(doc: Documento) -> dict[str, str]:
     return saida
 
 
-def escrever_com_avisos(doc: Documento) -> tuple[bytes, list[Aviso]]:
-    """Devolve (bytes do .docx, avisos da gravacao). Levanta ErroDocx se o validador reprovar."""
+def escrever_com_avisos(doc: Documento, como_modelo: bool = False) -> tuple[bytes, list[Aviso]]:
+    """Devolve (bytes do .docx, avisos da gravacao). Levanta ErroDocx se o validador reprovar.
+
+    `como_modelo` (0.1.43): o documento principal sai com o tipo de conteudo de modelo
+    (`template.main+xml`), o do .dotx; o resto do pacote e' o mesmo."""
     coletor = Coletor()
     # Campos e marcadores (0.1.3): as marcas em pares. Campo que perdeu o inicio ou o fim
     # na edicao vira texto comum, com aviso; o arquivo nunca sai com begin sem end.
@@ -1466,14 +1469,15 @@ def escrever_com_avisos(doc: Documento) -> tuple[bytes, list[Aviso]]:
     listas = set(numeracao.instancias) if numeracao is not None else set()
     controlar = bool(getattr(doc, "controlar_alteracoes", False))
     configuracoes = gravador.configuracoes(doc.pagina.pares_impares, especiais_notas,
-                                           controlar) or \
+                                           controlar, bool(getattr(doc, "sem_protecao", False))) or \
         _settings_xml(doc.pagina.pares_impares, especiais_notas, controlar,
                       numeracao.tab_padrao_tw if numeracao is not None else 708)
     rels_configuracoes = gravador.relacoes_das_configuracoes()
     partes_configuracoes = [("word/_rels/settings.xml.rels", _rels_xml(rels_configuracoes))] \
         if rels_configuracoes else []
     partes = [
-        ("[Content_Types].xml", _content_types_xml(ctx.midias.extensoes, extras_tipos)),
+        ("[Content_Types].xml", _content_types_xml(ctx.midias.extensoes, extras_tipos,
+                                                  como_modelo)),
         ("_rels/.rels", _rels_xml(rels_pacote)),
         ("word/document.xml", documento_xml),
         ("word/_rels/document.xml.rels", _rels_xml([
@@ -1527,3 +1531,8 @@ def tipos_de_notas(doc: Documento) -> list:
 
 def escrever(doc: Documento) -> bytes:
     return escrever_com_avisos(doc)[0]
+
+
+def escrever_modelo(doc: Documento) -> tuple[bytes, list[Aviso]]:
+    """O .dotx do documento (0.1.43): o mesmo pacote, com o tipo de conteudo de modelo."""
+    return escrever_com_avisos(doc, como_modelo=True)

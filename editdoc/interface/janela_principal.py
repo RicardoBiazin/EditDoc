@@ -37,7 +37,7 @@ import pathlib
 from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QFont, QTextBlockFormat, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (QDockWidget, QLabel, QMainWindow, QPushButton, QVBoxLayout,
                                QWidget)
 
@@ -51,7 +51,8 @@ from editdoc.edicao import links as ed_links
 from editdoc.formato_docx import conferencia
 from editdoc.formato_docx.avisos import Aviso
 from editdoc.formato_docx.erros import ErroDocx
-from editdoc.formato_docx.escritor import escrever_com_avisos
+from editdoc.formato_docx import metadados
+from editdoc.formato_docx.escritor import escrever_com_avisos, escrever_modelo
 from editdoc.interface import (acessibilidade, dialogo_comentario, dialogo_estilo, dialogos_modais,
                                impressao, ir_para, tema)
 from editdoc.interface.atualizador import AtualizadorDeEstado
@@ -68,6 +69,7 @@ from editdoc.interface.navegacao import PainelNavegacao
 from editdoc.interface.painel_comentarios import PainelComentarios
 from editdoc.interface.painel_documento import PainelDocumento
 from editdoc.interface.painel_estilos import PainelEstilos
+from editdoc.interface.protecao_janela import ControleDeProtecao
 from editdoc.interface.regua import Regua
 from editdoc.interface.revisoes_janela import ControleDeRevisoes
 from editdoc.modelo import imagem as mod_imagem
@@ -115,6 +117,7 @@ class JanelaPrincipal(QMainWindow):
         self._titulo = ""
         self._autor = ""
         self._criado_em: str | None = None
+        self._modificado_em: str | None = None
         #: Partes do pacote de origem que voltam ao arquivo (0.1.3): settings.xml original,
         #: custom.xml, customXml, fontTable, webSettings... None no documento novo.
         self._pacote = None
@@ -156,6 +159,12 @@ class JanelaPrincipal(QMainWindow):
                                      "opcoes": self.opcoes,
                                      "recuperar": self._recuperar,
                                      "objetos_preservados": self.mostrar_objetos_preservados,
+                                     # 0.1.43: modelos, propriedades e marcar como final.
+                                     "novo_de_modelo": self.novo_de_modelo,
+                                     "salvar_como_modelo": self.salvar_como_modelo,
+                                     "informacoes": self.informacoes,
+                                     "marcar_como_final":
+                                         lambda: self.protecao.marcar_como_final(),
                                  }, ao_layout={
                                      "papel": self._mudar_papel,
                                      "orientacao": self._mudar_orientacao,
@@ -282,6 +291,8 @@ class JanelaPrincipal(QMainWindow):
         self.dock_comentarios.visibilityChanged.connect(self._comentarios_visiveis)
         # Controle de alteracoes (0.1.13): a aba Revisoes no mesmo painel lateral.
         self.revisoes = ControleDeRevisoes(self)
+        # Protecao contra edicao e Marcar como final (0.1.43): a faixa de aviso e a trava.
+        self.protecao = ControleDeProtecao(self)
         self._regua_visivel = True
         self.comandos.acao("mostrar_regua").setChecked(True)
 
@@ -305,6 +316,7 @@ class JanelaPrincipal(QMainWindow):
         vertical.setSpacing(0)
         vertical.addWidget(self.faixa)
         vertical.addWidget(self.barra_aviso)
+        vertical.addWidget(self.protecao.barra)
         vertical.addWidget(self.barra_busca)
         vertical.addWidget(self.regua)
         vertical.addWidget(self.painel, 1)
@@ -433,6 +445,144 @@ class JanelaPrincipal(QMainWindow):
         self._nome_recuperado = f"{origem.stem} (importado de .odt)"
         self._original_recuperado = str(origem.with_suffix(".docx"))
         self._atualizar_titulo()
+
+    def carregar_de_modelo(self, modelo: Documento, avisos: list[Aviso], nome: str,
+                           sumario_em: int | None = None) -> None:
+        """Poe na janela um documento NOVO baseado num modelo (0.1.43): sem caminho (Salvar
+        pergunta onde gravar o .docx, e o .dotx nunca e' o alvo de um Salvar), sem alteracao
+        (fechar nao pergunta nada), com a data de criacao de agora. `sumario_em`: o indice do
+        paragrafo vazio onde entra o sumario (os modelos embutidos que o tem)."""
+        modelo.criado_em = modelo.modificado_em = None
+        self.carregar(modelo, avisos, None)
+        self._criado_em = None
+        self._nome_recuperado = nome
+        self._original_recuperado = None
+        if sumario_em is not None:
+            self._inserir_sumario_do_modelo(sumario_em)
+        corpo = self.painel.documento_corpo()
+        corpo.clearUndoRedoStacks()
+        corpo.setModified(False)
+        self.recuperacao.alteracoes = 0
+        cursor = self.painel.textCursor()
+        cursor.movePosition(cursor.MoveOperation.Start)
+        self.painel.setTextCursor(cursor)
+        self._atualizar_titulo()
+
+    def _inserir_sumario_do_modelo(self, indice: int) -> None:
+        from editdoc.edicao import sumario as ed_sumario
+        bloco = self.painel.documento_corpo().findBlockByNumber(indice)
+        if not bloco.isValid():
+            return
+        cursor = self.painel.textCursor()
+        cursor.setPosition(bloco.position())
+        self.painel.setTextCursor(cursor)
+        if not ed_sumario.inserir(self.painel, com_titulo=True):
+            return
+        # O sumario comeca numa pagina nova (depois da capa); inserir ja' contou as paginas sem
+        # essa quebra, entao os numeros sao refeitos.
+        titulo = self.painel.documento_corpo().findBlockByNumber(indice)
+        formato = QTextBlockFormat()
+        formato.setPageBreakPolicy(QTextFormat.PageBreakFlag.PageBreak_AlwaysBefore)
+        QTextCursor(titulo).mergeBlockFormat(formato)
+        ed_sumario.atualizar(self.painel, so_numeros=True)
+
+    # -- modelos (0.1.43) -----------------------------------------------------
+
+    def novo_de_modelo(self) -> bool:
+        """Arquivo > Novo a partir de modelo: os modelos do EditDoc e os .dotx da pasta de modelos.
+        Abre o escolhido numa janela nova; o modelo em si nao e' alterado."""
+        if self._gerente is None:
+            return False
+        from editdoc.armazenamento import modelos as armazenamento_modelos
+        from editdoc.modelo import modelos_prontos
+        pasta = configuracao.pasta_de_modelos()
+        do_usuario = armazenamento_modelos.listar(pasta)
+        escolha = dialogos_modais.pedir_modelo(self, modelos_prontos.MODELOS, do_usuario, pasta)
+        if escolha is None:
+            return False
+        tipo, valor = escolha
+        if tipo == "embutido":
+            return self._gerente.novo_de_modelo_embutido(valor) is not None
+        return self._gerente.abrir(str(valor)) is not None
+
+    def salvar_como_modelo(self) -> bool:
+        """Arquivo > Salvar como modelo (.dotx): uma COPIA do documento como modelo, na pasta de
+        modelos. O documento continua aberto, com o mesmo caminho e o mesmo estado."""
+        pasta = configuracao.pasta_de_modelos()
+        try:
+            pasta.mkdir(parents=True, exist_ok=True)
+        except OSError as erro:
+            log.warning("pasta de modelos %s nao criada: %s", pasta, erro)
+        nome = pathlib.Path(self._nome()).stem if self.caminho is not None else "Modelo"
+        escolhido = dialogos_modais.pedir_salvar_modelo(self, str(pasta / f"{nome}.dotx"))
+        if not escolhido:
+            return False
+        alvo = pathlib.Path(escolhido)
+        try:
+            modelo = self._modelo_atual()
+            # O modelo nao leva a marca de final nem a protecao: quem o usa edita o documento novo.
+            modelo.pacote = metadados.definir_final(modelo.pacote, False)
+            modelo.sem_protecao = True
+            dados, avisos = escrever_modelo(modelo)
+        except ErroDocx as erro:
+            log.error("montagem do .dotx falhou: %s: %s", erro.codigo, erro.mensagem[:300])
+            dialogos_modais.avisar(self, "Salvar como modelo", "Não foi possível montar o "
+                                   "modelo: o documento tem uma estrutura que o EditDoc não "
+                                   "consegue gravar. Nada foi gravado.")
+            return False
+        perdas = [a.texto for a in (*self._avisos, *avisos) if a.perde_ao_salvar]
+        if perdas and dialogos_modais.pedir_perda(self, alvo.name, perdas) == "cancelar":
+            return False
+        try:
+            gravacao.gravar_bytes(alvo, dados, conferir=conferencia.conferidor(modelo))
+        except (conferencia.FalhaDeConferencia, ErroDocx) as erro:
+            log.error("o .dotx gravado nao confere: %s", erro)
+            dialogos_modais.avisar(self, "Salvar como modelo", "O modelo gerado não passou na "
+                                   "conferência e não foi gravado. Um arquivo que já existia NÃO "
+                                   "foi alterado.")
+            return False
+        except (gravacao.SemEspaco, gravacao.FalhaNaTroca, gravacao.DestinoInvalido) as erro:
+            dialogos_modais.avisar(self, "Salvar como modelo", str(erro))
+            return False
+        except OSError as erro:
+            log.error("gravacao do modelo %s falhou: %s", alvo, erro)
+            dialogos_modais.avisar(self, "Salvar como modelo", "Não foi possível gravar o "
+                                   "modelo. Verifique se ele não está aberto em outro programa "
+                                   "e se há espaço em disco. Um arquivo que já existia NÃO foi "
+                                   "alterado.")
+            return False
+        self.statusBar().showMessage(f"Modelo salvo: {alvo.name}", 6000)
+        return True
+
+    # -- propriedades do documento (0.1.43) -----------------------------------
+
+    def propriedades(self) -> metadados.Propriedades:
+        """As propriedades que Arquivo > Informacoes mostra (titulo e autor da janela, o resto
+        dos docProps preservados)."""
+        return metadados.ler(self._pacote, self._titulo, self._autor, self._criado_em,
+                             self._modificado_em)
+
+    def informacoes(self) -> bool:
+        """Arquivo > Informacoes: mostra e muda as propriedades. Grava so' o que o usuario
+        mudou; o resto do core.xml, do app.xml e do arquivo volta como veio. True se mudou."""
+        atual = self.propriedades()
+        novas = dialogos_modais.pedir_informacoes(self, atual)
+        if novas is None:
+            return False
+        limpas = {k: metadados.limpar_texto(v, k) for k, v in novas.items() if k in metadados.LIMITES}
+        mudadas = {k: v for k, v in limpas.items() if v != getattr(atual, k)}
+        if not mudadas:
+            return False
+        if "titulo" in mudadas:
+            self._titulo = mudadas.pop("titulo")
+        if "autor" in mudadas:
+            self._autor = mudadas.pop("autor")
+        if mudadas:
+            self._pacote = metadados.aplicar(self._pacote, mudadas)
+        # O arquivo vai mudar: o documento fica alterado (Salvar grava, fechar pergunta).
+        self.painel.documento_corpo().setModified(True)
+        self.statusBar().showMessage("Propriedades alteradas. Salve para gravar no arquivo.", 6000)
+        return True
 
     # -- estilos e exibir (M6) ------------------------------------------------
 
@@ -674,6 +824,8 @@ class JanelaPrincipal(QMainWindow):
 
     def novo_comentario(self) -> int | None:
         """Revisao > Novo comentario (Ctrl+Alt+M) sobre a selecao."""
+        if not self.protecao.permite("novo_comentario"):
+            return None
         if self.painel.editando_faixa() is not None:
             self.statusBar().showMessage("Comentários ficam no corpo do documento. Saia do "
                                          "cabeçalho ou do rodapé (Esc) para comentar.", 6000)
@@ -690,6 +842,8 @@ class JanelaPrincipal(QMainWindow):
         return ident
 
     def responder_comentario(self, ident=None) -> int | None:
+        if not self.protecao.permite("responder_comentario"):
+            return None
         alvo = self._alvo(ident)
         cat = ed_comentarios.catalogo(self.painel)
         if alvo is None or cat.obter(alvo) is None:
@@ -704,6 +858,8 @@ class JanelaPrincipal(QMainWindow):
         return novo
 
     def editar_comentario(self, ident=None) -> bool:
+        if not self.protecao.permite("editar_comentario"):
+            return False
         alvo = self._alvo(ident)
         cat = ed_comentarios.catalogo(self.painel)
         atual = cat.obter(alvo) if alvo is not None else None
@@ -718,6 +874,8 @@ class JanelaPrincipal(QMainWindow):
         return mudou
 
     def resolver_comentario(self, ident=None, valor=None) -> bool:
+        if not self.protecao.permite("resolver_comentario"):
+            return False
         alvo = self._alvo(ident)
         cat = ed_comentarios.catalogo(self.painel)
         if alvo is None or cat.obter(alvo) is None:
@@ -730,6 +888,8 @@ class JanelaPrincipal(QMainWindow):
         return feito
 
     def excluir_comentario(self, ident=None) -> bool:
+        if not self.protecao.permite("excluir_comentario"):
+            return False
         alvo = self._alvo(ident)
         if alvo is None:
             return False
@@ -739,6 +899,8 @@ class JanelaPrincipal(QMainWindow):
         return feito
 
     def excluir_todos_comentarios(self) -> int:
+        if not self.protecao.permite("excluir_todos_comentarios"):
+            return 0
         n = ed_comentarios.excluir_todos(self.painel)
         self._atualizar_comentarios()
         if n:
@@ -1127,11 +1289,17 @@ class JanelaPrincipal(QMainWindow):
         self._dizer_da_busca(self._aviso_do_achado(achado))
 
     def _substituir_um(self, texto: str, substituto: str) -> None:
+        if self.painel.somente_leitura:
+            self._dizer_da_busca(self.painel.motivo_somente_leitura)
+            return
         achado = busca.substituir_atual_detalhe(self.painel, texto, substituto,
                                                 self.barra_busca.opcoes())
         self._dizer_da_busca(self._aviso_do_achado(achado))
 
     def _substituir_tudo(self, texto: str, substituto: str) -> None:
+        if self.painel.somente_leitura:
+            self._dizer_da_busca(self.painel.motivo_somente_leitura)
+            return
         troca = busca.substituir_todas_detalhe(self.painel, texto, substituto,
                                                self.barra_busca.opcoes())
         if troca.status in (busca.ERRO, busca.LIMITE):
@@ -1194,6 +1362,7 @@ class JanelaPrincipal(QMainWindow):
         # desfazer: o documento aberto nasce sem alteracao).
         self.painel.preparar_notas_ao_abrir()
         self._titulo, self._autor, self._criado_em = modelo.titulo, modelo.autor, modelo.criado_em
+        self._modificado_em = modelo.modificado_em
         self._pacote = modelo.pacote
         self.caminho = caminho
         self._assinatura = assinatura(caminho)
@@ -1214,6 +1383,8 @@ class JanelaPrincipal(QMainWindow):
         self.revisoes.ao_carregar()
         # Corretor ortografico (0.1.36): o idioma e os estilos do arquivo novo.
         self.painel.ortografia.ao_carregar()
+        # Protecao contra edicao e marcado como final (0.1.43): le do arquivo e trava.
+        self.protecao.ao_carregar(modelo.pacote)
         self._sintonizar()
         self.recuperacao.alteracoes = 0
 
@@ -1238,6 +1409,7 @@ class JanelaPrincipal(QMainWindow):
         modelo.autor = self._autor
         modelo.criado_em = self._criado_em
         modelo.pacote = self._pacote
+        modelo.sem_protecao = self.protecao.remover_ao_salvar()
         return modelo
 
     def _mudou_no_disco(self) -> bool:

@@ -448,11 +448,14 @@ class GravadorPacote:
     # -- partes reescritas -------------------------------------------------------------
 
     def configuracoes(self, pares_impares: bool, notas: dict | None = None,
-                      controlar: bool | None = None) -> bytes | None:
+                      controlar: bool | None = None, sem_protecao: bool = False) -> bytes | None:
         """O settings.xml original com o que o EditDoc controla. None = gerar um novo.
 
         `controlar` (0.1.13): o w:trackRevisions (Revisao > Controlar alteracoes); None = como
         veio.
+
+        `sem_protecao` (0.1.43): o usuario escolheu "Editar mesmo assim" num documento protegido:
+        o w:documentProtection (e o hash da senha) sai. Sem isto, volta como veio.
 
         `notas` (0.1.10): sufixo ("footnotes", "endnotes") -> ids das especiais que a parte
         gravada pelo escritor tem. O footnotePr cita as especiais que existem; a parte que nao
@@ -480,6 +483,11 @@ class GravadorPacote:
                     raiz.remove(atual)
                 if controlar:
                     _inserir_em_ordem(raiz, etree.Element(q("trackRevisions")))
+        if sem_protecao:
+            protecao = raiz.find(q("documentProtection"))
+            if protecao is not None:
+                raiz.remove(protecao)
+                mudou = True
         notas = notas or {}
         for sufixo, local in _NOTAS.items():
             if sufixo in notas:
