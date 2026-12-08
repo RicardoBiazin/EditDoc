@@ -79,6 +79,17 @@ class DialogoCaixa(QDialog):
                 botao.setAccessibleName(nome)
                 barra.addWidget(botao)
                 acoes.append(acao)
+            # Corretor ortografico: o texto da caixa e' verificado como o do corpo (sublinhado,
+            # menu de sugestoes); o botao e o F7 percorrem os erros da caixa.
+            ortografia = QAction("Ortografia", self)
+            ortografia.setShortcut(QKeySequence("F7"))
+            ortografia.setToolTip("Verificar a ortografia do texto da caixa (F7)")
+            ortografia.triggered.connect(lambda _c=False: self.painel.verificar_ortografia())
+            botao_ort = QToolButton(self)
+            botao_ort.setDefaultAction(ortografia)
+            botao_ort.setAccessibleName("Verificar a ortografia (F7)")
+            barra.addWidget(botao_ort)
+            acoes.append(ortografia)
             barra.addStretch(1)
             vertical.addLayout(barra)
             self.painel.registrar_atalhos(acoes)
@@ -94,6 +105,8 @@ class DialogoCaixa(QDialog):
                                              numeracao=numeracao))
             self.painel.definir_configuracao_pagina(pagina)
             para_qt.concluir_listas(doc)
+            self.painel.ortografia.herdar(getattr(pai, "ortografia", None))
+            self.painel.ortografia.ao_carregar(documento_novo=False)
             vertical.addWidget(self.painel, 1)
             botoes = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                       | QDialogButtonBox.StandardButton.Cancel)

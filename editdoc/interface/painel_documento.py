@@ -2154,15 +2154,32 @@ class PainelDocumento(VistaPaginas):
         self._arrastando = False
         ev.accept()
 
+    def _posicao_para_ortografia(self, ev) -> int | None:
+        """A posicao, no documento que o teclado edita, da palavra que o menu de contexto olha:
+        a do caret (tecla de menu) ou a sob o ponteiro. None se o ponteiro nao esta' no texto que
+        se edita (por exemplo o corpo, com a edicao no cabecalho)."""
+        if ev.reason() == ev.Reason.Keyboard:
+            return self._cursor.position()
+        ponto = QPointF(ev.pos())
+        if self._no_corpo():
+            return self.posicao_em(ponto)
+        if self._nota_ed is not None:
+            achado = self.nota_no_ponto(ponto)
+            return achado[1] if achado is not None and achado[0] is self._nota_ed else None
+        zona, n = self.zona_em(ponto)
+        if zona != self._edicao.onde or self.layout_pag.faixa_da_folha(zona, n) is not self._edicao:
+            return None
+        return self._posicao_na_faixa(self._edicao, n, ponto)
+
     def contextMenuEvent(self, ev) -> None:  # noqa: N802
         menu = QMenu(self)
         doc = self.document()
-        if self._no_corpo():
-            # Palavra errada (0.1.36): as sugestoes e o Ignorar vem no alto do menu. Com o mouse,
-            # a palavra sob o ponteiro; pelo teclado (tecla de menu), a do caret.
-            pos = self._cursor.position() if ev.reason() == ev.Reason.Keyboard \
-                else self.posicao_em(QPointF(ev.pos()))
-            self.ortografia.montar_menu(menu, pos)
+        # Palavra errada (0.1.36): as sugestoes e o Ignorar vem no alto do menu. Com o mouse,
+        # a palavra sob o ponteiro; pelo teclado (tecla de menu), a do caret. Vale tambem na
+        # edicao do cabecalho, do rodape e da nota (cada um com o documento dele).
+        pos = self._posicao_para_ortografia(ev)
+        if pos is not None:
+            self.ortografia.montar_menu(menu, pos, doc=doc)
         menu.addAction("Desfazer", self.undo).setEnabled(doc.isUndoAvailable())
         menu.addAction("Refazer", self.redo).setEnabled(doc.isRedoAvailable())
         menu.addSeparator()
