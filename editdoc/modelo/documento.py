@@ -523,6 +523,9 @@ class Documento:
     secao: Secao = field(default_factory=Secao)
     # Controlar alteracoes (0.1.13): o w:trackRevisions do settings.xml. Fora da comparacao.
     controlar_alteracoes: bool = field(default=False, compare=False)
+    # Protecao contra edicao (0.1.43): True = o usuario escolheu "Editar mesmo assim", e o
+    # w:documentProtection do settings.xml nao volta ao arquivo. Fora da comparacao.
+    sem_protecao: bool = field(default=False, compare=False)
 
 
 @dataclass(frozen=True)

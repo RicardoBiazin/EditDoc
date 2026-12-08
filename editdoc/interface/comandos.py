@@ -64,6 +64,15 @@ DEFINICOES = (
     Definicao("opcoes", "Opções...", (), dica="Preferências do EditDoc"),
     Definicao("recuperar", "Recuperar documentos...", (),
               dica="Abrir as cópias da recuperação automática que sobraram de uma queda"),
+    # Modelos, propriedades e proteção (0.1.43): os dialogos e o estado são da janela.
+    Definicao("novo_de_modelo", "Novo a partir de modelo...", (),
+              dica="Novo documento a partir de um modelo: os do EditDoc e os da sua pasta de modelos"),
+    Definicao("salvar_como_modelo", "Salvar como modelo (.dotx)...", (),
+              dica="Gravar o documento como modelo .dotx na pasta de modelos"),
+    Definicao("informacoes", "Informações do documento...", (),
+              dica="Título, assunto, autor, palavras-chave, comentários, categoria, empresa e datas"),
+    Definicao("marcar_como_final", "Marcar como final", (), True,
+              "Marcar o documento como final: abre só para leitura, como o Word"),
     Definicao("desfazer", "Desfazer", ("Ctrl+Z",), dica="Desfazer"),
     Definicao("refazer", "Refazer", ("Ctrl+Y", "Ctrl+Shift+Z"), dica="Refazer"),
     Definicao("recortar", "Recortar", ("Ctrl+X",), dica="Recortar"),
@@ -536,7 +545,8 @@ FORMATACAO_RASTREADA = {
 ARQUIVO = ("novo", "abrir", "salvar", "salvar_como", "fechar", "imprimir",
            "visualizar_impressao", "exportar_pdf", "exportar_odt", "exportar_txt",
            "objetos_preservados",
-           "opcoes", "recuperar")
+           "opcoes", "recuperar", "novo_de_modelo", "salvar_como_modelo", "informacoes",
+           "marcar_como_final")
 
 
 def _nada() -> None:
@@ -756,6 +766,10 @@ class Comandos(QObject):
         self._executores = _executores(editor, ao_localizar, ao_substituir, ao_arquivo or {},
                                        ao_layout, ao_inserir, ao_exibir, ao_revisao)
         self._editor = editor
+        #: Quem decide se um comando pode rodar (0.1.43, documento protegido ou marcado como
+        #: final): recebe o id e devolve False para recusar. None = tudo pode. Todo botao, menu e
+        #: atalho passa por `_executar`, entao este e' o unico ponto da trava.
+        self.permite: Callable[[str], bool] | None = None
         self._grupo_alinhamento = QActionGroup(self)
         self._grupo_alinhamento.setExclusive(True)
         self._grupo_espacamento = QActionGroup(self)
@@ -785,6 +799,8 @@ class Comandos(QObject):
                 self._grupo_modo.addAction(acao)
 
     def _executar(self, id_: str) -> None:
+        if self.permite is not None and not self.permite(id_):
+            return
         if id_ in FORMATACAO_RASTREADA:
             from editdoc.edicao.revisoes import registrando_formatacao
             with registrando_formatacao(self._editor):

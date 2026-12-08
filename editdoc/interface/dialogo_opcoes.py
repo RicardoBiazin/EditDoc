@@ -134,6 +134,22 @@ class DialogoOpcoes(QDialog):
         f_texto.addRow(self.ortografia)
         f_texto.addRow("Idio&ma:", self.idioma)
 
+        # -- modelos (0.1.43): a pasta dos modelos .dotx do usuario
+        self.pasta_modelos = QLineEdit(v["pasta_modelos"])
+        self.pasta_modelos.setMaxLength(1000)
+        self.pasta_modelos.setPlaceholderText(str(configuracao.pasta_de_modelos({})))
+        self.pasta_modelos.setAccessibleName("Pasta dos modelos")
+        self.pasta_modelos.setAccessibleDescription(
+            "Pasta onde ficam os modelos .dotx do Arquivo, Novo a partir de modelo. Vazio usa a "
+            "pasta Modelos dos dados do EditDoc")
+        self.botao_pasta = QPushButton("Pro&curar...")
+        self.botao_pasta.clicked.connect(self._escolher_pasta)
+        modelos = QGroupBox("Modelos")
+        f_modelos = QHBoxLayout(modelos)
+        f_modelos.addWidget(QLabel("&Pasta:"))
+        f_modelos.addWidget(self.pasta_modelos, 1)
+        f_modelos.addWidget(self.botao_pasta)
+
         # -- recentes
         self.recentes = QSpinBox()
         self.recentes.setRange(0, configuracao.LIMITE_RECENTES)
@@ -155,13 +171,20 @@ class DialogoOpcoes(QDialog):
         self.botoes = botoes
 
         vertical = QVBoxLayout(self)
-        for grupo in (novo, exibir, usuario, texto, salvar, recentes):
+        for grupo in (novo, exibir, usuario, texto, modelos, salvar, recentes):
             vertical.addWidget(grupo)
         vertical.addWidget(botoes)
         self.fonte.setFocus()
 
     def _fonte_mudou(self, _fonte) -> None:
         self._fonte_mexida = True
+
+    def _escolher_pasta(self) -> None:
+        from editdoc.interface import dialogos_modais
+        escolhida = dialogos_modais.escolher_pasta(
+            self, self.pasta_modelos.text().strip() or str(configuracao.pasta_de_modelos({})))
+        if escolhida:
+            self.pasta_modelos.setText(escolhida)
 
     def _limpar(self) -> None:
         self.limpar_recentes = True
@@ -193,5 +216,6 @@ class DialogoOpcoes(QDialog):
             "iniciais": "".join(self.iniciais.text().split())[:9],
             "ortografia_ligada": self.ortografia.isChecked(),
             "ortografia_idioma": self.idioma.currentData(),
+            "pasta_modelos": self.pasta_modelos.text().strip()[:1000],
             "limpar_recentes": self.limpar_recentes,
         }

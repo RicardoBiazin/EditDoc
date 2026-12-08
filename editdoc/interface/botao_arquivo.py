@@ -34,7 +34,8 @@ class BotaoArquivo(QToolButton):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
 
         menu = QMenu(self)
-        for id_ in ("novo", "abrir", "salvar", "salvar_como"):
+        for id_ in ("novo", "novo_de_modelo", "abrir", "salvar", "salvar_como",
+                    "salvar_como_modelo"):
             menu.addAction(comandos.acao(id_))
         self._menu_recentes = QMenu("Abrir recente", menu)
         self._menu_recentes.aboutToShow.connect(self._montar_recentes)
@@ -47,6 +48,8 @@ class BotaoArquivo(QToolButton):
         for id_ in ("imprimir", "visualizar_impressao"):
             menu.addAction(comandos.acao(id_))
         menu.addSeparator()
+        menu.addAction(comandos.acao("informacoes"))
+        menu.addAction(comandos.acao("marcar_como_final"))
         menu.addAction(comandos.acao("objetos_preservados"))
         menu.addAction(comandos.acao("recuperar"))
         menu.addAction(comandos.acao("opcoes"))

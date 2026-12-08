@@ -41,7 +41,8 @@ _MENSAGENS_DE_EXTENSAO = {
              "arquivo no Word e salve como .docx."),
     ".docm": ("Arquivos com macros (.docm) não são abertos. Abra no Word e salve como "
               ".docx; as macros não são copiadas."),
-    ".dotx": "Modelos (.dotx) não são abertos. Abra no Word e salve como .docx.",
+    ".dotm": ("Modelos com macros (.dotm) não são abertos. Abra no Word e salve como .dotx ou "
+              ".docx; as macros não são copiadas."),
     ".ott": "Modelos do OpenDocument (.ott) não são abertos. Abra no LibreOffice e salve como .odt.",
     ".fodt": ("O OpenDocument em um só arquivo XML (.fodt) não é aberto. Abra no LibreOffice e "
               "salve como .odt."),
@@ -103,8 +104,30 @@ class GerenteDeJanelas(QObject):
         janela.trazer_para_frente()
         return janela
 
+    def novo_de_modelo_embutido(self, id_: str) -> JanelaPrincipal | None:
+        """Janela nova com um dos modelos montados por codigo (0.1.43), sem caminho e sem alteracao
+        (fechar nao pergunta nada). O papel e a fonte sao os das preferencias."""
+        from editdoc.modelo import modelos_prontos
+        try:
+            descricao = next(d for d in modelos_prontos.MODELOS if d.id == id_)
+            pronto = modelos_prontos.montar(id_, self._cfg["fonte_padrao"],
+                                            float(self._cfg["tamanho_padrao"]),
+                                            self._cfg.get("papel_padrao", "A4"))
+        except (StopIteration, KeyError):
+            dialogos_modais.avisar(self._pai_dos_dialogos(), "Novo a partir de modelo",
+                                   "Este modelo não existe.")
+            return None
+        janela = self._criar()
+        janela.carregar_de_modelo(pronto.documento, [], f"Novo de {descricao.nome.lower()}",
+                                  pronto.sumario_em)
+        janela.trazer_para_frente()
+        return janela
+
     def abrir(self, caminho: str) -> JanelaPrincipal | None:
-        """Abre o .docx (ou o .odt, convertido) numa janela nova, ou traz a que ja o mostra."""
+        """Abre o .docx (ou o .odt, convertido) numa janela nova, ou traz a que ja o mostra.
+
+        O .dotx (0.1.43) abre como documento NOVO baseado no modelo: sem caminho, como o Word faz
+        no duplo clique. O modelo em si so' muda se o usuario usar Salvar como modelo."""
         if not caminho_aceitavel(caminho):
             dialogos_modais.avisar(self._pai_dos_dialogos(), "Abrir documento",
                                    "O caminho do arquivo não é válido.")
@@ -121,10 +144,11 @@ class GerenteDeJanelas(QObject):
 
         pai = self._pai_dos_dialogos()
         extensao = alvo.suffix.lower()
-        if extensao not in (".docx", ".odt"):
+        if extensao not in (".docx", ".odt", ".dotx"):
             texto = _MENSAGENS_DE_EXTENSAO.get(
                 extensao,
-                f"O EditDoc abre apenas arquivos .docx e .odt. \"{alvo.name}\" não é um deles.")
+                f"O EditDoc abre apenas arquivos .docx e .odt, e modelos .dotx. \"{alvo.name}\" "
+                "não é um deles.")
             dialogos_modais.avisar(pai, "Abrir documento", texto)
             return None
         if not alvo.is_file():
@@ -154,10 +178,13 @@ class GerenteDeJanelas(QObject):
         janela = self._criar()
         if extensao == ".odt":
             janela.carregar_importado(modelo, avisos, alvo)
+        elif extensao == ".dotx":
+            janela.carregar_de_modelo(modelo, avisos, f"Novo de {alvo.stem}")
         else:
             janela.carregar(modelo, avisos, alvo)
         try:
-            configuracao.registrar_recente(str(alvo))
+            if extensao != ".dotx":
+                configuracao.registrar_recente(str(alvo))
         except OSError:
             log.warning("nao foi possivel gravar a lista de recentes")
         janela.trazer_para_frente()

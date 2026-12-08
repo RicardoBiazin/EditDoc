@@ -178,6 +178,10 @@ SUITES = [
      "0.1.36: corretor ortografico: w:lang/noProof, varredura incremental, sublinhado so' na tela, menu, F7, API do Windows"),
     ("teste_ortografia_partes.py",
      "corretor ortografico nas partes: cabecalho, rodape, notas, caixa de texto; F7 por todas as partes"),
+    ("teste_modelos.py",
+     "0.1.43: modelos .dotx: abrir como novo, salvar como modelo, Novo a partir de modelo, pasta do usuario, propriedades"),
+    ("teste_protecao.py",
+     "0.1.43: protecao de edicao (w:documentProtection) respeitada na tela, Editar mesmo assim, Marcar como final"),
 ]
 
 

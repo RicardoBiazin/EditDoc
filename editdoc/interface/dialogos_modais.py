@@ -455,6 +455,12 @@ def pedir_salvar_odt(pai: QWidget | None, sugestao: str) -> str | None:
     return _com_extensao(caminho, ".odt") if caminho else None
 
 
+def escolher_pasta(pai: QWidget | None, atual: str = "") -> str | None:
+    """Escolher uma pasta (0.1.43: a dos modelos, em Opcoes)."""
+    caminho = QFileDialog.getExistingDirectory(pai, "Escolher a pasta dos modelos", atual)
+    return caminho or None
+
+
 def pedir_impressao(pai: QWidget | None, impressora, total: int, atual: int) -> bool:
     """Dialogo Imprimir do sistema: impressora, intervalo, copias e agrupar. True = imprimir."""
     from PySide6.QtPrintSupport import QAbstractPrintDialog, QPrintDialog
@@ -737,3 +743,35 @@ def montar_dialogo_estatisticas(pai: QWidget | None, calcular) -> QDialog:
 
 def mostrar_estatisticas(pai: QWidget | None, calcular) -> None:
     montar_dialogo_estatisticas(pai, calcular).exec()
+
+
+# -- modelos e propriedades do documento (0.1.43) ----------------------------------------
+
+FILTRO_DOTX = "Modelo do Word (*.dotx)"
+
+
+def pedir_modelo(pai: QWidget | None, embutidos, do_usuario, pasta) -> tuple | None:
+    """Arquivo > Novo a partir de modelo: ("embutido", id), ("arquivo", caminho) ou None."""
+    from editdoc.interface.dialogo_modelos import DialogoModelos
+
+    dialogo = DialogoModelos(embutidos, do_usuario, pasta, pai)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.escolha()
+
+
+def pedir_salvar_modelo(pai: QWidget | None, sugestao: str) -> str | None:
+    caminho, _filtro = QFileDialog.getSaveFileName(pai, "Salvar como modelo", sugestao,
+                                                   FILTRO_DOTX)
+    return _com_extensao(caminho, ".dotx") if caminho else None
+
+
+def pedir_informacoes(pai: QWidget | None, atual) -> dict | None:
+    """Arquivo > Informações: os campos como o usuario os deixou (todos; quem chama compara com
+    os de antes), ou None se cancelou."""
+    from editdoc.interface.dialogo_informacoes import DialogoInformacoes
+
+    dialogo = DialogoInformacoes(atual, pai)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.valores()
