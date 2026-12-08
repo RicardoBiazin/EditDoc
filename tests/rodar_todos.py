@@ -106,6 +106,8 @@ SUITES = [
      "estilos: heranca, styles.xml do Word ida e volta, Qt, aplicar, modificar, next, atalhos"),
     ("teste_listas.py",
      "listas: numbering.xml c14n, numeros do oraculo, validador, limites, tela, PDF, teclado e desfazer"),
+    ("teste_listas_edicao.py",
+     "0.1.41: editar a definicao da lista (formato, texto, recuos, fonte): abstrata, w:lvl remendado, desfazer, dialogo, janela"),
     ("teste_formatacao_preservada.py",
      "0.1.5: rPr/pPr sem perda (c14n), controles de conteudo, aparencia na tela, colar e Enter"),
     ("teste_caixas_texto.py",
@@ -170,7 +172,7 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_revisoes.py", "teste_flutuantes.py", "teste_pdf.py",
                                "teste_impressao.py", "teste_colunas.py", "teste_secoes.py",
                                "teste_notas.py", "teste_desempenho.py", "teste_formulario.py",
-                               "teste_sumario.py", "teste_legendas.py")
+                               "teste_sumario.py", "teste_legendas.py", "teste_listas_edicao.py")
 
 
 def main() -> int:

@@ -96,6 +96,10 @@ DEFINICOES = (
               dica="Este item continua a numeração da lista anterior"),
     Definicao("definir_valor_numeracao", "Definir valor de numeração...", (),
               dica="Escolher o número deste item"),
+    Definicao("definir_formato_lista", "Definir novo formato de número...", (),
+              dica="Formato, texto, fonte e recuos do número desta lista"),
+    Definicao("ajustar_recuos_lista", "Ajustar recuos da lista...", (),
+              dica="Posição do número e recuo do texto desta lista"),
     Definicao("diminuir_recuo", "Diminuir recuo", ("Ctrl+Shift+M",),
               dica="Diminuir recuo"),
     Definicao("aumentar_recuo", "Aumentar recuo", ("Ctrl+M",), dica="Aumentar recuo"),
@@ -379,6 +383,8 @@ REVISAO = ("aceitar_revisao", "rejeitar_revisao")
 
 #: Comandos que so' valem com o cursor num item numerado (o atualizador os habilita).
 LISTA_NUMERADA = ("reiniciar_numeracao", "continuar_numeracao", "definir_valor_numeracao")
+#: Editar a definicao da lista (0.1.41): vale num item numerado ou de marcador.
+LISTA_EDITAVEL = ("definir_formato_lista", "ajustar_recuos_lista")
 #: Galerias de lista (0.1.4): id da acao -> (funcao de edicao/listas, chave da galeria).
 GALERIA_DAS_ACOES = {
     "marcador_redondo": ("alternar_marcadores", "redondo"),
@@ -561,6 +567,8 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         "reiniciar_numeracao": lambda: ed_listas.reiniciar(editor),
         "continuar_numeracao": lambda: _continuar(editor),
         "definir_valor_numeracao": lambda: _chamar(inserir, "valor_numeracao"),
+        "definir_formato_lista": lambda: _chamar(inserir, "formato_lista"),
+        "ajustar_recuos_lista": lambda: _chamar(inserir, "recuos_lista"),
     }
     for id_, (funcao, chave) in GALERIA_DAS_ACOES.items():
         executores[id_] = lambda f=funcao, c=chave: getattr(ed_listas, f)(editor, c)

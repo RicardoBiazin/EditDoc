@@ -19,8 +19,8 @@ from editdoc.edicao import imagens, tabelas
 from editdoc.edicao.estado import ler
 from editdoc.interface.comandos import QUEBRA_DE_SECAO_DAS_ACOES  # 0.1.12
 from editdoc.interface.comandos import (ALINHAMENTOS, COMENTARIO, EDICAO_DE_FAIXA, ESPACAMENTOS,
-                                        LINK, LISTA_NUMERADA, OBJETO, QUEBRA_DAS_ACOES, TABELA,
-                                        Comandos)
+                                        LINK, LISTA_EDITAVEL, LISTA_NUMERADA, OBJETO,
+                                        QUEBRA_DAS_ACOES, TABELA, Comandos)
 from editdoc.ponte_qt import links
 
 
@@ -98,6 +98,8 @@ class AtualizadorDeEstado(QObject):
         # Listas (0.1.4): reiniciar, continuar e definir valor so' num item numerado.
         for id_ in LISTA_NUMERADA:
             c.acao(id_).setEnabled(estado.numeracao)
+        for id_ in LISTA_EDITAVEL:  # 0.1.41: tambem no marcador
+            c.acao(id_).setEnabled(estado.numeracao or estado.marcadores)
         # Cabecalho e rodape (M5): fechar e ir para so' na edicao.
         editando = getattr(self._editor, "editando_faixa", lambda: None)() is not None
         for id_ in EDICAO_DE_FAIXA:

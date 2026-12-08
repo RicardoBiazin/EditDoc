@@ -14,7 +14,9 @@ LISTA_NIVEL). Agora:
 - Escrita (`escrever`): sem acrescimos, o XML original volta byte a byte. Com acrescimos
   (lista criada no EditDoc, reiniciar, continuar, definir valor), as abstratas novas entram
   depois da ultima abstrata e as instancias novas depois da ultima instancia; o resto do
-  XML continua como veio (c14n igual).
+  XML continua como veio (c14n igual). Definicao do arquivo editada (0.1.41, dialogo "Definir
+  novo formato de numero"): so' o w:lvl que mudou e' remendado, campo a campo (`remendar_lvl`),
+  e o que o EditDoc nao conhece nele (w:tplc, w:lvlPicBulletId, rPr com lingua...) fica.
 - `validar`: numId citado existe, abstractNumId existe, ilvl de 0 a 8, ids unicos e
   w:lvlPicBulletId com w:numPicBullet. Roda antes de cada gravacao (ordem.validar).
 """
@@ -22,7 +24,7 @@ LISTA_NIVEL). Agora:
 from __future__ import annotations
 
 import copy
-from dataclasses import replace
+from dataclasses import fields, replace
 
 from lxml import etree
 
@@ -274,7 +276,8 @@ def ler(dados: bytes, raiz, lim: dict, relacoes: dict, partes: dict,
         coletor.somar("LISTA", problemas)
     return Numeracao(abstratas=abstratas, instancias=instancias, imagens=imagens,
                      xml_original=_xml(copia) if mexido else dados,
-                     ids_originais=(frozenset(abstratas), frozenset(instancias)))
+                     ids_originais=(frozenset(abstratas), frozenset(instancias)),
+                     originais=(dict(abstratas), dict(instancias)))
 
 
 # -- escrita ---------------------------------------------------------------------------
@@ -378,6 +381,223 @@ def instancia_xml(i: Instancia):
     return el
 
 
+# -- remendo de uma definicao editada (0.1.41) ----------------------------------------------
+
+#: Campos do `Nivel` que `remendar_lvl` sabe trocar no w:lvl. Mudou outro: o w:lvl e' refeito.
+_CAMPOS_REMENDAVEIS = {"inicio", "formato", "texto", "alinhamento", "sufixo", "recuo_esquerdo_tw",
+                       "recuo_primeira_linha_tw", "caractere", "oculto", "ilvl"}
+_CARACTERES_REMENDAVEIS = {"fonte", "tamanho_meio_pt", "negrito", "italico", "sublinhado",
+                           "cor_hex"}
+_IND_DE_RECUO = ("left", "start", "leftChars", "startChars", "hanging", "hangingChars", "firstLine",
+                 "firstLineChars")
+
+
+def _ordenar_seguro(el, ordem_do_esquema: list) -> None:
+    """Filhos na ordem do esquema; o que nao esta' na lista (outro namespace) fica no fim."""
+    indice = {q(nome): i for i, nome in enumerate(ordem_do_esquema)}
+    filhos = [f for f in el if isinstance(f.tag, str)]
+    filhos.sort(key=lambda f: indice.get(f.tag, len(indice)))
+    for f in filhos:
+        el.remove(f)
+    for f in filhos:
+        el.append(f)
+
+
+def _filho(el, nome: str, criar: bool = True):
+    f = el.find(q(nome))
+    if f is None and criar:
+        f = etree.SubElement(el, q(nome))
+    return f
+
+
+def _tirar(el, *nomes: str) -> None:
+    for nome in nomes:
+        for f in el.findall(q(nome)):
+            el.remove(f)
+
+
+def _recuos_no_lvl(lvl, nivel: Nivel) -> None:
+    ppr = _filho(lvl, "pPr")
+    ind = _filho(ppr, "ind")
+    for atributo in _IND_DE_RECUO:  # os "...Chars" mandam mais que os twips: saem junto
+        ind.attrib.pop(q(atributo), None)
+    if nivel.recuo_esquerdo_tw is not None:
+        ind.set(q("left"), str(int(nivel.recuo_esquerdo_tw)))
+    v = nivel.recuo_primeira_linha_tw
+    if v is not None:
+        ind.set(q("hanging") if v < 0 else q("firstLine"), str(abs(int(v))))
+    if not ind.attrib:
+        ppr.remove(ind)
+    if len(ppr) == 0:
+        lvl.remove(ppr)
+    else:
+        _ordenar_seguro(ppr, ordem.ORDEM_PPR)
+
+
+def _liga_desliga(rpr, nome: str, valor, espelho: str | None = None) -> None:
+    """w:b, w:i: None tira; True liga; False poe w:val="0". `espelho` (bCs, iCs) so' se existe."""
+    for tag in (nome, espelho):
+        if tag is None:
+            continue
+        if tag != nome and rpr.find(q(tag)) is None:
+            continue
+        _tirar(rpr, tag)
+        if valor is None:
+            continue
+        el = etree.SubElement(rpr, q(tag))
+        if not valor:
+            el.set(q("val"), "0")
+
+
+def _caractere_no_lvl(lvl, velho: Nivel, novo: Nivel) -> None:
+    antigo, atual = velho.simbolo(), novo.simbolo()
+    rpr = _filho(lvl, "rPr")
+    if atual.get("fonte") != antigo.get("fonte"):
+        if atual.get("fonte"):
+            rf = _filho(rpr, "rFonts")
+            for tema in ("asciiTheme", "hAnsiTheme", "cstheme", "eastAsiaTheme"):
+                rf.attrib.pop(q(tema), None)
+            for atributo in ("ascii", "hAnsi", "cs"):
+                rf.set(q(atributo), atual["fonte"])
+            if rf.get(q("hint")) is None:
+                rf.set(q("hint"), "default")
+        else:
+            _tirar(rpr, "rFonts")
+    if atual.get("negrito") != antigo.get("negrito"):
+        _liga_desliga(rpr, "b", atual.get("negrito"), "bCs")
+    if atual.get("italico") != antigo.get("italico"):
+        _liga_desliga(rpr, "i", atual.get("italico"), "iCs")
+    if atual.get("sublinhado") != antigo.get("sublinhado"):
+        _tirar(rpr, "u")
+        if atual.get("sublinhado") is not None:
+            etree.SubElement(rpr, q("u")).set(q("val"), "single" if atual["sublinhado"] else "none")
+    if atual.get("cor_hex") != antigo.get("cor_hex"):
+        _tirar(rpr, "color")  # com themeColor o Word usaria o tema: o elemento inteiro sai
+        if atual.get("cor_hex"):
+            etree.SubElement(rpr, q("color")).set(q("val"), str(atual["cor_hex"]).upper())
+    if atual.get("tamanho_meio_pt") != antigo.get("tamanho_meio_pt"):
+        _tirar(rpr, "sz", "szCs")
+        if atual.get("tamanho_meio_pt"):
+            for tag in ("sz", "szCs"):
+                etree.SubElement(rpr, q(tag)).set(q("val"), str(int(atual["tamanho_meio_pt"])))
+    if novo.oculto != velho.oculto:
+        _tirar(rpr, "vanish")
+        if novo.oculto:
+            etree.SubElement(rpr, q("vanish"))
+    if len(rpr) == 0:
+        lvl.remove(rpr)
+    else:
+        _ordenar_seguro(rpr, ordem.ORDEM_RPR)
+
+
+def remendar_lvl(lvl, velho: Nivel, novo: Nivel):
+    """Troca no w:lvl `lvl` so' o que mudou de `velho` para `novo`; devolve o w:lvl (outro
+    elemento, se a mudanca passou do que da' para remendar e o w:lvl foi refeito)."""
+    campos_fora = {f.name for f in fields(Nivel)} - _CAMPOS_REMENDAVEIS
+    simbolo_novo, simbolo_velho = novo.simbolo(), velho.simbolo()
+    fora_do_simbolo = any(simbolo_novo.get(k) != simbolo_velho.get(k)
+                          for k in set(simbolo_novo) | set(simbolo_velho)
+                          if k not in _CARACTERES_REMENDAVEIS)
+    if fora_do_simbolo or any(getattr(velho, c) != getattr(novo, c) for c in campos_fora):
+        refeito = nivel_xml(novo)
+        for chave, valor in lvl.attrib.items():
+            if chave != q("ilvl"):
+                refeito.set(chave, valor)
+        lvl.getparent().replace(refeito, lvl)
+        return refeito
+    if novo.inicio != velho.inicio:
+        _filho(lvl, "start").set(q("val"), str(int(novo.inicio)))
+    if novo.formato != velho.formato:
+        _filho(lvl, "numFmt").set(q("val"), novo.formato)
+    if novo.sufixo != velho.sufixo:
+        _tirar(lvl, "suff")
+        if novo.sufixo != "tab":
+            etree.SubElement(lvl, q("suff")).set(q("val"), novo.sufixo)
+    if novo.texto != velho.texto:
+        _tirar(lvl, "lvlText")
+        if novo.texto is not None:
+            etree.SubElement(lvl, q("lvlText")).set(q("val"), novo.texto)
+    if novo.alinhamento != velho.alinhamento:
+        _filho(lvl, "lvlJc").set(q("val"), novo.alinhamento)
+    if (novo.recuo_esquerdo_tw, novo.recuo_primeira_linha_tw) != (
+            velho.recuo_esquerdo_tw, velho.recuo_primeira_linha_tw):
+        _recuos_no_lvl(lvl, novo)
+    if novo.caractere != velho.caractere or novo.oculto != velho.oculto:
+        _caractere_no_lvl(lvl, velho, novo)
+    _ordenar_seguro(lvl, ordem.ORDEM_LVL)
+    return lvl
+
+
+def _lvl_de(pai, ilvl: int):
+    for lvl in pai.findall(q("lvl")):
+        if _inteiro(lvl.get(q("ilvl"))) == ilvl:
+            return lvl
+    return None
+
+
+def _inserir_lvl(pai, nivel: Nivel) -> None:
+    """O w:lvl de um nivel que o arquivo nao tinha, depois do ultimo de ilvl menor."""
+    lvls = [(i, f) for i, f in enumerate(pai) if f.tag == q("lvl")]
+    menores = [i for i, f in lvls if (_inteiro(f.get(q("ilvl"))) or 0) < nivel.ilvl]
+    if menores:
+        posicao = menores[-1] + 1
+    elif lvls:
+        posicao = lvls[0][0]
+    else:
+        posicao = len(pai)
+    pai.insert(posicao, nivel_xml(nivel))
+
+
+def _aplicar_edicoes(raiz, cat: Numeracao) -> None:
+    """As definicoes do arquivo que o EditDoc mudou: remenda o w:lvl de cada nivel diferente."""
+    base_a, base_i = cat.originais or ({}, {})
+    editadas_a, editadas_i = cat.editadas()
+    abstratas = {_inteiro(e.get(q("abstractNumId"))): e for e in raiz.findall(q("abstractNum"))}
+    instancias = {_inteiro(e.get(q("numId"))): e for e in raiz.findall(q("num"))}
+    for a in editadas_a:
+        el, antiga = abstratas.get(a.id), base_a[a.id]
+        if el is None:
+            continue
+        for nivel in a.niveis:
+            velho = antiga.nivel(nivel.ilvl)
+            if velho == nivel:
+                continue
+            lvl = _lvl_de(el, nivel.ilvl)
+            if lvl is None or velho is None:
+                if lvl is not None:
+                    el.remove(lvl)
+                _inserir_lvl(el, nivel)
+            else:
+                remendar_lvl(lvl, velho, nivel)
+    for i in editadas_i:
+        el, antiga = instancias.get(i.id), base_i[i.id]
+        if el is None:
+            continue
+        for sob in i.sobrescritas:
+            velha = antiga.sobrescrita(sob.ilvl)
+            if velha == sob:
+                continue
+            ov = next((o for o in el.findall(q("lvlOverride"))
+                       if _inteiro(o.get(q("ilvl"))) == sob.ilvl), None)
+            if ov is None:
+                ov = etree.SubElement(el, q("lvlOverride"))
+                ov.set(q("ilvl"), str(int(sob.ilvl)))
+            if sob.inicio != (velha.inicio if velha is not None else None):
+                _tirar(ov, "startOverride")
+                if sob.inicio is not None:
+                    inicio = etree.Element(q("startOverride"))
+                    inicio.set(q("val"), str(int(sob.inicio)))
+                    ov.insert(0, inicio)
+            if sob.nivel is not None:
+                lvl = _lvl_de(ov, sob.ilvl)
+                if lvl is None or velha is None or velha.nivel is None:
+                    if lvl is not None:
+                        ov.remove(lvl)
+                    ov.append(nivel_xml(sob.nivel))
+                elif velha.nivel != sob.nivel:
+                    remendar_lvl(lvl, velha.nivel, sob.nivel)
+
+
 def _parse(dados: bytes):
     parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False,
                              huge_tree=False, remove_blank_text=False)
@@ -389,10 +609,13 @@ def escrever(cat: Numeracao | None) -> bytes:
     if cat is None:
         return _xml(etree.Element(q("numbering"), nsmap={"w": W}))
     abstratas, instancias = cat.adicoes()
-    if cat.xml_original and not abstratas and not instancias:
+    editadas = cat.editadas()
+    if cat.xml_original and not abstratas and not instancias and not any(editadas):
         return cat.xml_original
     raiz = _parse(cat.xml_original) if cat.xml_original else etree.Element(q("numbering"),
                                                                             nsmap={"w": W})
+    if any(editadas):
+        _aplicar_edicoes(raiz, cat)
 
     def depois_de(nomes: tuple) -> int:
         indice = -1

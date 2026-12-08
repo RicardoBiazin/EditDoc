@@ -196,6 +196,11 @@ def _botao_de_lista(comandos: Comandos, id_: str) -> BotaoAcao:
         menu.addSeparator()
         for i in ("reiniciar_numeracao", "continuar_numeracao", "definir_valor_numeracao"):
             menu.addAction(c.acao(i))
+        menu.addSeparator()
+        menu.addAction(c.acao("definir_formato_lista"))
+    if id_ == "marcadores":
+        menu.addSeparator()
+    menu.addAction(c.acao("ajustar_recuos_lista"))
     botao.setMenu(menu)
     botao.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
     botao.setAccessibleDescription(f"{botao.accessibleDescription()}. A seta abre a galeria.")
