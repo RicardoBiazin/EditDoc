@@ -871,6 +871,19 @@ class Ortografia(QObject):
             cursor.setPosition(min(pos, limite), QTextCursor.MoveMode.KeepAnchor)
             p.setTextCursor(cursor)
 
+    # A busca (0.1.42, edicao/busca.py) anda pelas mesmas partes e usa estes tres passos.
+    def ir_para_parte(self, parte) -> None:
+        """Poe a edicao do painel na parte (corpo, cabecalho, rodape ou nota)."""
+        self._ir_para(parte)
+
+    def origem_da_edicao(self):
+        """Onde a edicao esta' (parte e selecao), para `voltar_a_origem`."""
+        return self._origem()
+
+    def voltar_a_origem(self, origem) -> None:
+        """Devolve a edicao a parte e a selecao de `origem_da_edicao`."""
+        self._voltar(origem)
+
     def percorrer(self) -> int:
         """F7 e o botao Ortografia: vai ao proximo erro do corpo, dos cabecalhos, dos rodapes ou
         das notas (a edicao muda para a parte), seleciona e abre o menu de sugestoes; escolhida

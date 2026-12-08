@@ -71,6 +71,7 @@ from editdoc.edicao import revisoes as ed_revisoes
 from editdoc.edicao import tabelas as ed_tabelas
 from editdoc.interface.cabecalhos import FaixaQt
 from editdoc.interface.ortografia import Ortografia
+from editdoc.interface.realce_busca import RealceDeBusca
 from editdoc.interface.vista_paginas import VistaPaginas, origem_da_faixa
 from editdoc.interface.layout_paginado import LayoutPaginado, retangulo_cursor_em
 from editdoc.modelo.campos import tipo_da_pagina
@@ -188,6 +189,8 @@ class PainelDocumento(VistaPaginas):
         layout.faixas.alterado.connect(self._faixa_alterada)
         #: Corretor ortografico (0.1.36): sublinhado, menu e F7 (interface/ortografia.py).
         self.ortografia = Ortografia(self)
+        #: Realce das ocorrencias da busca e contador (0.1.42, interface/realce_busca.py).
+        self.realce = RealceDeBusca(self)
 
     def verificar_ortografia(self) -> int:
         """O comando Ortografia (F7): percorre os erros, com o menu de sugestoes."""

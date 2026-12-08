@@ -72,6 +72,13 @@ DEFINICOES = (
     Definicao("selecionar_tudo", "Selecionar tudo", ("Ctrl+A",), dica="Selecionar tudo"),
     Definicao("localizar", "Localizar", ("Ctrl+F",), dica="Localizar"),
     Definicao("substituir", "Substituir", ("Ctrl+H",), dica="Substituir"),
+    # Ir para e Contar palavras (0.1.42): os dialogos sao da janela.
+    Definicao("ir_para", "Ir para...", ("Ctrl+G",),
+              dica="Ir para uma página, parágrafo, linha, título, nota, comentário, marcador "
+                   "ou tabela"),
+    Definicao("contar_palavras", "Contar palavras", (),
+              dica="Páginas, palavras, caracteres, parágrafos e linhas do documento ou da "
+                   "seleção"),
     Definicao("negrito", "N", ("Ctrl+B",), True, "Negrito"),
     Definicao("italico", "I", ("Ctrl+I",), True, "Itálico"),
     Definicao("sublinhado", "S", ("Ctrl+U",), True, "Sublinhado"),
@@ -655,6 +662,8 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         "selecionar_tudo": editor.selectAll,
         "localizar": ao_localizar,
         "substituir": ao_substituir,
+        "ir_para": lambda: _chamar(exibir, "ir_para"),
+        "contar_palavras": lambda: _chamar(exibir, "contar_palavras"),
         "negrito": lambda: fmt.alternar_negrito(editor),
         "italico": lambda: fmt.alternar_italico(editor),
         "sublinhado": lambda: fmt.alternar_sublinhado(editor),
