@@ -58,7 +58,7 @@ from editdoc.interface.atualizador import AtualizadorDeEstado
 from editdoc.interface.barra_aviso import BarraAviso, mostrar_lista
 from editdoc.interface.barra_busca import BarraBusca
 from editdoc.interface.botao_arquivo import BotaoArquivo
-from editdoc.interface.comandos import (COMENTARIO, LINK, LISTA_NUMERADA, QUEBRA_DAS_ACOES, REVISAO,
+from editdoc.interface.comandos import (COMENTARIO, LINK, LISTA_EDITAVEL, LISTA_NUMERADA, QUEBRA_DAS_ACOES, REVISAO,
                                         TABELA,
                                         Comandos)
 from editdoc.interface.controle_zoom import ControleZoom
@@ -171,6 +171,8 @@ class JanelaPrincipal(QMainWindow):
                                      "remover_link": self._remover_link,
                                      "abrir_link": self._abrir_link,
                                      "valor_numeracao": self._definir_valor_numeracao,
+                                     "formato_lista": lambda: self.editar_definicao_lista("formato"),
+                                     "recuos_lista": lambda: self.editar_definicao_lista("recuos"),
                                      "opcoes_notas": self.opcoes_notas,
                                      "legenda": self.inserir_legenda,
                                      "indice_ilustracoes": self.inserir_indice_ilustracoes,
@@ -257,7 +259,7 @@ class JanelaPrincipal(QMainWindow):
                                                ao_atualizar=self._sintonizar)
         self.painel.registrar_atalhos(self.comandos.todas())
         self.painel.registrar_menu_contexto([self.comandos.acao(i) for i in (
-            *TABELA, "tamanho_imagem", "inserir_link", *LINK, *LISTA_NUMERADA,
+            *TABELA, "tamanho_imagem", "inserir_link", *LINK, *LISTA_NUMERADA, *LISTA_EDITAVEL,
             "novo_comentario", *COMENTARIO, *REVISAO)])
         self.painel.registrar_menu_objeto([self.comandos.acao(i) for i in QUEBRA_DAS_ACOES],
                                           self.comandos.acao("posicao_tamanho"))
@@ -794,6 +796,26 @@ class JanelaPrincipal(QMainWindow):
         if valor is not None:
             ed_listas.definir_valor(self.painel, valor)
         self.painel.setFocus()
+
+    def _pedir_definicao_lista(self, dado: dict, foco: str) -> dict | None:
+        """O dialogo de formato e recuos da lista. Os testes trocam este metodo."""
+        from editdoc.interface import dialogo_lista
+        return dialogo_lista.pedir(self, dado, foco)
+
+    def editar_definicao_lista(self, foco: str = "formato") -> bool:
+        """Definir novo formato de numero / Ajustar recuos da lista (0.1.41): muda a definicao
+        da lista do item do cursor, para a lista inteira, num passo de desfazer."""
+        from editdoc.edicao import listas as ed_listas
+        dado = ed_listas.definicao_no_cursor(self.painel)
+        if dado is None:
+            self.statusBar().showMessage("Coloque o cursor num item de lista.", 4000)
+            self.painel.setFocus()
+            return False
+        escolha = self._pedir_definicao_lista(dado, foco)
+        self.painel.setFocus()
+        if not escolha:
+            return False
+        return ed_listas.editar_definicao(self.painel, escolha)
 
     # -- inserir: tabela e imagem -------------------------------------------
 

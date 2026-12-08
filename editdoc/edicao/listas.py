@@ -1,9 +1,10 @@
 """Comandos de lista (0.1.4): marcadores, numeracao, varios niveis, nivel e valor, como no Word.
 
-Cada comando e' UM passo de desfazer: o catalogo de numeracao (acrescimos no quadro raiz,
-`ponte_qt/listas.py`), os blocos e o recuo visual do texto depois do numero mudam no mesmo
-bloco de edicao. Uma definicao que veio do arquivo nunca e' alterada: reiniciar, continuar,
-definir o valor e trocar o formato criam instancias (w:num) ou abstratas novas.
+Cada comando e' UM passo de desfazer: o catalogo de numeracao (acrescimos e edicoes no quadro
+raiz, `ponte_qt/listas.py`), os blocos e o recuo visual do texto depois do numero mudam no mesmo
+bloco de edicao. Reiniciar, continuar, definir o valor e trocar o formato pela galeria criam
+instancias (w:num) ou abstratas novas; so' `editar_definicao` (0.1.41, "Definir novo formato de
+numero") muda a definicao que ja' existe, como o Word: o nivel da abstrata, para a lista inteira.
 
 Trocar a lista de um bloco recompoe o formato dele: o recuo que o nivel velho dava sai, o do
 nivel novo entra, e a formatacao direta do paragrafo fica (`pq_estilos.recompor_bloco`).
@@ -422,6 +423,59 @@ def continuar(editor) -> bool:
     with _Edicao(editor) as ed:
         for item, nivel in seguintes:
             ed.trocar(item, alvo, nivel)
+    return True
+
+
+# -- editar a definicao da lista (0.1.41) ----------------------------------------------------
+
+def nivel_padrao(ilvl: int) -> mod.Nivel:
+    """O nivel que a lista nao tem (abstrata de menos de 9 niveis), como o da numeracao do Word."""
+    return mod.Nivel(ilvl=ilvl, inicio=1, formato="decimal", texto=f"%{ilvl + 1}.",
+                     recuo_esquerdo_tw=720 * (ilvl + 1), recuo_primeira_linha_tw=-360)
+
+
+def definicao_no_cursor(editor) -> dict | None:
+    """O que o dialogo mostra: os 9 niveis efetivos da lista do item do cursor (None onde a
+    lista nao tem o nivel), o nivel do cursor e o numId. None se o cursor nao esta' num item."""
+    doc = editor.document()
+    bloco = doc.findBlock(editor.textCursor().selectionStart())
+    ef = efetiva(doc, bloco)
+    cat = pl.catalogo(doc)
+    if ef is None or cat is None:
+        return None
+    estilos = pq.catalogo(doc)
+    return {"num": ef[0], "ilvl": ef[1], "tab_padrao_tw": cat.tab_padrao_tw,
+            "niveis": tuple(cat.nivel_de(ef[0], k, estilos) for k in range(mod.NIVEIS))}
+
+
+def editar_definicao(editor, alteracoes: dict) -> bool:
+    """Troca niveis da lista do item do cursor (`alteracoes`: ilvl -> `Nivel` efetivo novo).
+
+    Vale para a lista inteira, como no Word: o nivel muda na abstrata, e todo paragrafo de toda
+    instancia dela passa a ter o numero, o recuo e a fonte novos. Um recuo direto do paragrafo
+    (diferente do que o nivel velho dava) fica. Um passo de desfazer. False se nada mudou.
+    """
+    doc = editor.document()
+    bloco = doc.findBlock(editor.textCursor().selectionStart())
+    ef = efetiva(doc, bloco)
+    cat = pl.catalogo(doc)
+    if ef is None or cat is None or not alteracoes:
+        return False
+    estilos = pq.catalogo(doc)
+    teste = cat.copia()
+    if not any([teste.editar_nivel(ef[0], k, n, estilos) for k, n in sorted(alteracoes.items())]):
+        return False
+    with _Edicao(editor) as ed:
+        for k, n in sorted(alteracoes.items()):
+            ed.cat.editar_nivel(ef[0], k, n, ed.estilos)
+        mudadas = ed.cat.instancias_mudadas(ed.cat_velho, ed.estilos)
+        atual = doc.begin()
+        while atual.isValid():
+            efetiva_do_bloco = pl.efetiva_do_bloco(atual, ed.estilos, ed.cat)
+            if efetiva_do_bloco is not None and efetiva_do_bloco[0] in mudadas:
+                # So' recompoe o recuo: a lista direta do bloco (ou a do estilo) nao muda.
+                ed.trocar(atual, *pl.lista_do_bloco(atual.blockFormat()))
+            atual = atual.next()
     return True
 
 

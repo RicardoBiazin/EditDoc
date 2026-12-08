@@ -24,9 +24,13 @@ Calculo (`Contador`), como o Word faz:
 - `w:isLgl` mostra todos os niveis do texto em decimal ("1.1" num nivel com romano acima).
 
 O catalogo lido do arquivo guarda o numbering.xml original (`xml_original`): o que o usuario
-nao mexeu volta igual. O EditDoc nunca altera uma definicao que veio do arquivo: reiniciar,
-continuar, definir o valor e trocar o formato criam instancias ou abstratas novas
-(`adicoes`), que vao para o fim do numbering.xml.
+nao mexeu volta igual. Reiniciar, continuar, definir o valor e trocar o formato criam
+instancias ou abstratas novas (`adicoes`), que vao para o fim do numbering.xml.
+
+Editar a definicao de uma lista (0.1.41: `editar_nivel`, o dialogo "Definir novo formato de
+numero") troca o nivel DENTRO da abstrata (ou do w:lvl do w:lvlOverride), como o Word, e vale
+para todas as instancias dela. A definicao do arquivo que mudou entra em `editadas` e guarda a
+original em `originais`: o escritor remenda so' o w:lvl que mudou, e o resto do XML volta igual.
 """
 
 from __future__ import annotations
@@ -158,6 +162,9 @@ class Numeracao:
     partes: tuple = ()
     ids_originais: tuple = (frozenset(), frozenset())  # (abstratas, instancias)
     tab_padrao_tw: int = 708
+    #: (abstratas, instancias) como vieram do arquivo (id -> definicao); None = nao veio de arquivo.
+    #: Quem mudou por `editar_nivel` e' achado pela diferenca (`editadas`).
+    originais: tuple | None = None
 
     # -- consulta -----------------------------------------------------------------
     def copia(self) -> "Numeracao":
@@ -165,7 +172,7 @@ class Numeracao:
             abstratas=dict(self.abstratas), instancias=dict(self.instancias),
             imagens=dict(self.imagens), xml_original=self.xml_original,
             relacoes=self.relacoes, partes=self.partes, ids_originais=self.ids_originais,
-            tab_padrao_tw=self.tab_padrao_tw)
+            tab_padrao_tw=self.tab_padrao_tw, originais=self.originais)
 
     def abstrata_de(self, num: int | None, estilos=None) -> Abstrata | None:
         """A abstrata que vale para o numId, seguindo o w:numStyleLink (estilo de numeracao)."""
@@ -214,9 +221,18 @@ class Numeracao:
         return ([self.abstratas[k] for k in sorted(self.abstratas) if k not in ab_orig],
                 [self.instancias[k] for k in sorted(self.instancias) if k not in in_orig])
 
+    def editadas(self) -> tuple[list, list]:
+        """(abstratas, instancias) do arquivo cuja definicao o EditDoc mudou, em ordem de id."""
+        if self.originais is None:
+            return [], []
+        base_a, base_i = self.originais
+        return ([a for k, a in sorted(self.abstratas.items()) if k in base_a and a != base_a[k]],
+                [i for k, i in sorted(self.instancias.items()) if k in base_i and i != base_i[k]])
+
     def alterada(self) -> bool:
         a, i = self.adicoes()
-        return bool(a or i)
+        ea, ei = self.editadas()
+        return bool(a or i or ea or ei)
 
     def _id_livre(self, ids) -> int:
         return (max(ids) + 1) if ids else 0
@@ -248,12 +264,71 @@ class Numeracao:
                 return inst
         return self.adicionar_instancia(abstrata)
 
-    # -- desfazer da tela: so' os acrescimos vao para o JSON --------------------------
+    # -- editar a definicao (0.1.41) ----------------------------------------------------
+    def editar_nivel(self, num: int | None, ilvl: int, novo: Nivel, estilos=None) -> bool:
+        """Troca o nivel `ilvl` da lista `num` por `novo` (o nivel efetivo, como `nivel_de` o
+        devolve). A mudanca vale para a abstrata inteira, como no Word: todas as instancias dela.
+        Nivel que a lista nao tem entra na abstrata. True se algo mudou.
+
+        - o nivel que vem de um w:lvlOverride com w:lvl muda dentro da propria instancia;
+        - o "iniciar em" so' sobe para a abstrata se o usuario o mudou (a instancia que reinicia
+          em 5 nao faz a abstrata comecar em 5 para as outras); o w:startOverride acompanha.
+        """
+        inst = self.instancias.get(num) if num is not None else None
+        if inst is None or not 0 <= ilvl < NIVEIS:
+            return False
+        atual = self.nivel_de(num, ilvl, estilos)
+        bruto = replace(novo, ilvl=ilvl)
+        novo = sanear_nivel(bruto)
+        if atual is not None:  # o que o usuario nao mexeu fica como o arquivo tem, mesmo fora dos limites
+            novo = replace(novo, **{campo: getattr(atual, campo) for campo in (
+                "formato", "texto", "inicio", "alinhamento", "sufixo", "recuo_esquerdo_tw",
+                "recuo_primeira_linha_tw") if getattr(bruto, campo) == getattr(atual, campo)})
+        if novo == atual:
+            return False
+        mudou_inicio = atual is None or novo.inicio != atual.inicio
+        sob = inst.sobrescrita(ilvl)
+        if sob is not None and sob.nivel is not None:
+            nivel = novo if mudou_inicio else replace(novo, inicio=sob.nivel.inicio)
+            nova = replace(sob, nivel=nivel,
+                           inicio=novo.inicio if (mudou_inicio and sob.inicio is not None)
+                           else sob.inicio)
+            self.instancias[inst.id] = replace(inst, sobrescritas=tuple(
+                nova if s.ilvl == ilvl else s for s in inst.sobrescritas))
+            return True
+        abstrata = self.abstrata_de(num, estilos)
+        if abstrata is None:
+            return False
+        velho = abstrata.nivel(ilvl)
+        nivel = novo if (mudou_inicio or velho is None) else replace(novo, inicio=velho.inicio)
+        niveis = [n for n in abstrata.niveis if n.ilvl != ilvl] + [nivel]
+        self.abstratas[abstrata.id] = replace(
+            abstrata, niveis=tuple(sorted(niveis, key=lambda n: n.ilvl)))
+        if mudou_inicio and sob is not None and sob.inicio is not None:
+            self.instancias[inst.id] = replace(inst, sobrescritas=tuple(
+                replace(s, inicio=novo.inicio) if s.ilvl == ilvl else s
+                for s in inst.sobrescritas))
+        return True
+
+    def instancias_mudadas(self, outra: "Numeracao", estilos=None) -> set[int]:
+        """Os numIds cujo nivel efetivo (algum dos 9) difere do de `outra`."""
+        saida = set()
+        for num in self.instancias:
+            if any(self.nivel_de(num, k, estilos) != outra.nivel_de(num, k, estilos)
+                   for k in range(NIVEIS)):
+                saida.add(num)
+        return saida
+
+    # -- desfazer da tela: so' os acrescimos e as edicoes vao para o JSON ---------------
     def adicoes_json(self) -> str:
         abstratas, instancias = self.adicoes()
-        return json.dumps({"abstratas": [_abstrata_para_dict(a) for a in abstratas],
-                           "instancias": [_instancia_para_dict(i) for i in instancias]},
-                          ensure_ascii=False, sort_keys=True)
+        dado = {"abstratas": [_abstrata_para_dict(a) for a in abstratas],
+                "instancias": [_instancia_para_dict(i) for i in instancias]}
+        editadas_a, editadas_i = self.editadas()
+        if editadas_a or editadas_i:  # so' aparece quando ha' edicao: o JSON antigo nao muda
+            dado["abstratas_editadas"] = [_abstrata_para_dict(a) for a in editadas_a]
+            dado["instancias_editadas"] = [_instancia_para_dict(i) for i in editadas_i]
+        return json.dumps(dado, ensure_ascii=False, sort_keys=True)
 
     def com_adicoes(self, texto: str) -> "Numeracao":
         """Este catalogo (o do arquivo) mais os acrescimos do JSON."""
@@ -273,7 +348,59 @@ class Numeracao:
             i = _instancia_de_dict(d)
             if i is not None and i.id not in saida.instancias:
                 saida.instancias[i.id] = i
+        for d in dado.get("abstratas_editadas", []):
+            a = _abstrata_de_dict(d)
+            if a is not None and a.id in ab_orig:
+                saida.abstratas[a.id] = a
+        for d in dado.get("instancias_editadas", []):
+            i = _instancia_de_dict(d)
+            if i is not None and i.id in in_orig:
+                saida.instancias[i.id] = i
         return saida
+
+
+#: Valores que o dialogo de edicao pode produzir e o arquivo tem de aceitar (0.1.41).
+INICIO_MAXIMO = 32767
+RECUO_MAXIMO_TW = 31680  # 55,8 cm: acima da maior folha
+FONTE_MAXIMA = 128
+
+
+def _texto_xml(texto: str, limite: int) -> str:
+    """O texto sem os caracteres que o XML 1.0 nao aceita (controles, U+FFFE, U+FFFF) e sem o
+    que passa de `limite`: o numbering.xml com isso nao abriria, ou nao seria lido de volta."""
+    limpo = "".join(c for c in texto if ord(c) >= 0x20 and ord(c) not in (0xFFFE, 0xFFFF)
+                    and not 0xD800 <= ord(c) <= 0xDFFF)
+    return limpo[:limite]
+
+
+def sanear_nivel(n: Nivel) -> Nivel:
+    """O nivel com os valores dentro do que o esquema e os limites da leitura aceitam."""
+    simbolo = dict(n.simbolo())
+    fonte = _texto_xml(str(simbolo["fonte"]), FONTE_MAXIMA).strip() if simbolo.get("fonte") else None
+    if fonte:
+        simbolo["fonte"] = fonte
+    else:
+        simbolo.pop("fonte", None)
+    cor = str(simbolo.get("cor_hex") or "").upper()
+    if len(cor) == 6 and all(c in "0123456789ABCDEF" for c in cor):
+        simbolo["cor_hex"] = cor
+    else:
+        simbolo.pop("cor_hex", None)
+    formato = n.formato if (isinstance(n.formato, str) and n.formato.isalnum()
+                            and len(n.formato) <= 40) else "decimal"
+
+    def recuo(v):
+        return None if v is None else max(-RECUO_MAXIMO_TW, min(RECUO_MAXIMO_TW, int(v)))
+
+    return replace(
+        n, formato=formato,
+        texto=None if n.texto is None else _texto_xml(n.texto, LIMITES["lista_texto"]),
+        inicio=max(0, min(INICIO_MAXIMO, int(n.inicio))),
+        alinhamento=n.alinhamento if n.alinhamento in ("left", "center", "right") else "left",
+        sufixo=n.sufixo if n.sufixo in SUFIXOS else "tab",
+        recuo_esquerdo_tw=recuo(n.recuo_esquerdo_tw),
+        recuo_primeira_linha_tw=recuo(n.recuo_primeira_linha_tw),
+        caractere=tuple(sorted(simbolo.items())))
 
 
 def _nivel_para_dict(n: Nivel) -> dict:
