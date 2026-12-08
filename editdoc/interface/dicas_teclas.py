@@ -32,10 +32,10 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, 
 from editdoc.interface import acessibilidade
 
 Key = Qt.Key
-#: Letras das abas, na ordem de faixa.ABAS (a contextual do cabecalho por ultimo).
+#: Letras das abas, na ordem de faixa.ABAS (as contextuais, do cabecalho e da tabela, por ultimo).
 LETRAS_DAS_ABAS = {"Página Inicial": "P", "Inserir": "N", "Layout": "L", "Referências": "S",
                    "Revisão": "R",
-                   "Exibir": "E", "Cabeçalho e Rodapé": "H"}
+                   "Exibir": "E", "Cabeçalho e Rodapé": "H", "Layout da Tabela": "T"}
 _SETAS = (Key.Key_Left, Key.Key_Right, Key.Key_Up, Key.Key_Down)
 #: Controles que usam as setas eles mesmos (mudar valor, mover o cursor do texto).
 _USAM_SETAS = (QComboBox, QAbstractSpinBox, QLineEdit)

@@ -18,9 +18,10 @@ tem o seu recolhimento; a largura minima da faixa e' a da aba mais larga toda re
 
 Galeria de estilos (M6): na Pagina Inicial, mostra quantas miniaturas couberem. Ela tem
 preferencia sobre o grupo Edicao, como no Word: com a janela estreitando, Edicao
-recolhe antes de a galeria encolher (planejamento.recolher_com_galeria). As abas
-contextuais de tabela e de imagem ficam para depois: os comandos de tabela estao na aba
-Inserir e no menu de contexto.
+recolhe antes de a galeria encolher (planejamento.recolher_com_galeria). A aba contextual
+"Layout da Tabela" so' aparece com o cursor numa tabela (propriedades, linhas e colunas, mesclar,
+tamanho da celula, ordenar, bordas e sombreamento); a de imagem fica para depois: os comandos de
+imagem estao na aba Inserir e no menu de contexto.
 
 Acessibilidade (M8): cada botao tem nome para o leitor de tela (a dica do comando, nunca o
 rotulo curto) e pega foco pelo teclado (Alt ou F10, setas: `dicas_teclas.py`), mas nao no
@@ -37,8 +38,10 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFontComboBox, QFrame,
                                QWidget, QWidgetAction)
 
 from editdoc.edicao import formatacao, tabelas
-from editdoc.interface.comandos import (FORMATO_DAS_ACOES, MARGENS_DAS_ACOES, PAPEL_DAS_ACOES,
-                                        QUEBRA_DAS_ACOES, QUEBRA_DE_SECAO_DAS_ACOES, Comandos)
+from editdoc.interface.comandos import (AUTOAJUSTE_DAS_ACOES, BORDAS_DAS_ACOES, FORMATO_DAS_ACOES,
+                                        MARGENS_DAS_ACOES, PAPEL_DAS_ACOES, QUEBRA_DAS_ACOES,
+                                        QUEBRA_DE_SECAO_DAS_ACOES, SOMBREAMENTO_DAS_ACOES,
+                                        Comandos)
 from editdoc.interface.galeria_estilos import GaleriaEstilos, GrupoGaleria
 from editdoc.interface.planejamento import recolher_com_galeria, recolher_grupos
 from editdoc.interface.seletor_grade import SeletorDeGrade
@@ -85,15 +88,24 @@ ROTULOS = {
     "atualizar_campos": "Atualizar Campos",
     "marcar_entrada_indice": "Marcar Entrada", "inserir_indice": "Inserir Índice",
     "atualizar_indice": "Atualizar Índice",
+    "propriedades_tabela": "Propriedades", "ordenar_tabela": "Ordenar",
+    "repetir_cabecalho": "Repetir cabeçalho", "distribuir_colunas": "Distribuir colunas",
+    "distribuir_linhas": "Distribuir linhas", "mesclar_celulas": "Mesclar células",
+    "dividir_celula": "Dividir células", "inserir_linha_acima": "Linha acima",
+    "inserir_linha_abaixo": "Linha abaixo", "inserir_coluna_esquerda": "Coluna à esquerda",
+    "inserir_coluna_direita": "Coluna à direita", "excluir_linha": "Excluir linha",
+    "excluir_coluna": "Excluir coluna",
 }
 
 #: Nome da aba contextual do cabecalho e do rodape.
 ABA_CABECALHO = "Cabeçalho e Rodapé"
+#: Aba contextual da tabela (so' com o cursor numa tabela).
+ABA_TABELA = "Layout da Tabela"
 ABA_REVISAO = "Revisão"
 #: Notas de rodape e de fim (0.1.10), na ordem do Word (entre Layout e Revisao).
 ABA_REFERENCIAS = "Referências"
 ABAS = ("Página Inicial", "Inserir", "Layout", ABA_REFERENCIAS, ABA_REVISAO, "Exibir",
-        ABA_CABECALHO)
+        ABA_CABECALHO, ABA_TABELA)
 
 
 class BotaoAcao(QToolButton):
@@ -385,6 +397,7 @@ class Faixa(QFrame):
         self._referencias = self._montar_referencias(c)
         self._revisao = self._montar_revisao(c)
         self._exibir = self._montar_exibir(c)
+        self._tabela = self._montar_tabela(c)
         cabecalho_linha = _linha([
             _menu_numero_de_pagina(c),
             _botao(c, "primeira_diferente"),
@@ -415,15 +428,20 @@ class Faixa(QFrame):
         for nome in ABAS:
             self._abas.addTab(nome)
         self._abas.setTabVisible(ABAS.index(ABA_CABECALHO), False)
+        self._abas.setTabVisible(ABAS.index(ABA_TABELA), False)
         self._abas.setExpanding(False)
         self._aba_antes_da_faixa = 0
+        self._aba_antes_da_tabela = 0
         topo.addWidget(self._abas, 1)
 
         # Na ordem de ABAS: o indice da aba e' o da pagina do QStackedWidget.
         for widget in (self._pagina_inicial, self._inserir, self._layout, self._referencias,
-                       self._revisao, self._exibir, self._cabecalho):
+                       self._revisao, self._exibir, self._cabecalho, self._tabela):
             self._conteudo.addWidget(widget)
         self._abas.currentChanged.connect(self._conteudo.setCurrentIndex)
+        self._abas.currentChanged.connect(self._lembrar_aba)
+        if hasattr(editor, "cursorPositionChanged"):
+            editor.cursorPositionChanged.connect(self._cursor_na_tabela)
         if hasattr(editor, "modoFaixaAlterado"):
             editor.modoFaixaAlterado.connect(self._modo_da_faixa)
 
@@ -716,6 +734,52 @@ class Faixa(QFrame):
         self._linhas.append(linha)
         return linha
 
+    def _montar_tabela(self, c: Comandos) -> LinhaDeGrupos:
+        """Layout da Tabela: a aba contextual, na ordem do Word (Tabela, Linhas e Colunas,
+        Mesclar, Tamanho da Célula, Dados, Bordas e Sombreamento)."""
+        tabela = GrupoFaixa(
+            "Tabela", _duas_linhas([_botao(c, "propriedades_tabela")], [_botao(c, "excluir_tabela")]),
+            _menu("Tabela", [c.acao(i) for i in ("propriedades_tabela", "excluir_tabela")]))
+        linhas_colunas = GrupoFaixa(
+            "Linhas e Colunas", _duas_linhas(
+                [_botao(c, i) for i in ("inserir_linha_acima", "inserir_linha_abaixo", "excluir_linha")],
+                [_botao(c, i) for i in ("inserir_coluna_esquerda", "inserir_coluna_direita",
+                                        "excluir_coluna")]),
+            _menu("Linhas e Colunas", [c.acao(i) for i in (
+                "inserir_linha_acima", "inserir_linha_abaixo", "excluir_linha",
+                "inserir_coluna_esquerda", "inserir_coluna_direita", "excluir_coluna")]))
+        mesclar = GrupoFaixa(
+            "Mesclar", _duas_linhas([_botao(c, "mesclar_celulas")], [_botao(c, "dividir_celula")]),
+            _menu("Mesclar", [c.acao(i) for i in ("mesclar_celulas", "dividir_celula")]))
+        autoajuste = _menu("Autoajuste", [c.acao(i) for i in AUTOAJUSTE_DAS_ACOES])
+        autoajuste.setToolTip("Como a largura das colunas acompanha o texto e a janela")
+        tamanho = GrupoFaixa(
+            "Tamanho da Célula", _duas_linhas(
+                [autoajuste, _botao(c, "distribuir_colunas")], [_botao(c, "distribuir_linhas")]),
+            _menu("Tamanho", [c.acao(i) for i in (*AUTOAJUSTE_DAS_ACOES, "distribuir_colunas",
+                                                  "distribuir_linhas")]))
+        dados = GrupoFaixa(
+            "Dados", _duas_linhas([_botao(c, "ordenar_tabela")], [_botao(c, "repetir_cabecalho")]),
+            _menu("Dados", [c.acao(i) for i in ("ordenar_tabela", "repetir_cabecalho")]))
+        bordas = _menu("Bordas", [c.acao(i) for i in (*BORDAS_DAS_ACOES, "bordas_dialogo")])
+        bordas.menu().insertSeparator(c.acao("bordas_dialogo"))
+        bordas.setToolTip("Bordas das células selecionadas")
+        sombreamento = _menu("Sombreamento", [c.acao(i) for i in (
+            *SOMBREAMENTO_DAS_ACOES, "sombreamento_cor", "sombreamento_nenhum")])
+        sombreamento.menu().insertSeparator(c.acao("sombreamento_cor"))
+        sombreamento.setToolTip("Cor de fundo das células selecionadas")
+        borda_e_cor = GrupoFaixa(
+            "Bordas e Sombreamento", _duas_linhas([bordas], [sombreamento]),
+            _menu("Bordas", [c.acao(i) for i in ("bordas_todas", "bordas_externas", "bordas_nenhuma",
+                                                 "bordas_dialogo", "sombreamento_cor",
+                                                 "sombreamento_nenhum")]))
+        linha = LinhaDeGrupos(
+            [tabela, linhas_colunas, mesclar, tamanho, dados, borda_e_cor],
+            [borda_e_cor, dados, tamanho, mesclar, linhas_colunas, tabela])
+        linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
+        self._linhas.append(linha)
+        return linha
+
     def _linhas_responsivas(self) -> list[LinhaDeGrupos]:
         return [x for x in self._linhas if isinstance(x, LinhaDeGrupos)]
 
@@ -731,10 +795,29 @@ class Faixa(QFrame):
         return self._pagina_inicial.recolhidos()
 
     def recolhidos_da_aba(self, nome: str) -> list[bool]:
-        linhas = {"Página Inicial": self._pagina_inicial, "Inserir": self._inserir,
-                  "Layout": self._layout, ABA_REVISAO: self._revisao, "Exibir": self._exibir}
-        linha = linhas.get(nome)
+        linha = self._linha_da_aba(nome)
         return linha.recolhidos() if linha is not None else []
+
+    def _linha_da_aba(self, nome: str):
+        return {"Página Inicial": self._pagina_inicial, "Inserir": self._inserir,
+                "Layout": self._layout, ABA_REFERENCIAS: self._referencias, ABA_REVISAO: self._revisao,
+                "Exibir": self._exibir, ABA_TABELA: self._tabela}.get(nome)
+
+    def grupos_da_aba(self, nome: str) -> list[str]:
+        """Os titulos dos grupos da aba, na ordem em que aparecem."""
+        linha = self._linha_da_aba(nome)
+        return [g.titulo() for g in linha.grupos] if linha is not None else []
+
+    def comandos_da_aba(self, nome: str) -> list[str]:
+        """Os ids dos comandos que a aba oferece (em botao ou em menu)."""
+        linha = self._linha_da_aba(nome)
+        if linha is None:
+            return []
+        ids = {acao: id_ for id_, acao in self._comandos._acoes.items()}
+        achadas = [b._acao for b in linha.findChildren(BotaoAcao)]
+        for menu in linha.findChildren(QMenu):
+            achadas.extend(menu.actions())
+        return sorted({ids[a] for a in achadas if a in ids})
 
     def miniaturas_visiveis(self) -> int:
         """Quantas miniaturas a galeria mostra (0 = recolhida no botao Estilos)."""
@@ -755,6 +838,24 @@ class Faixa(QFrame):
         elif not editando and self._abas.isTabVisible(indice):
             if self._abas.currentIndex() == indice:
                 self._abas.setCurrentIndex(self._aba_antes_da_faixa)
+            self._abas.setTabVisible(indice, False)
+
+    def _lembrar_aba(self, indice: int) -> None:
+        """A aba fixa que estava aberta: para onde voltar quando a contextual da tabela some."""
+        if self._abas.tabText(indice) not in (ABA_TABELA, ABA_CABECALHO):
+            self._aba_antes_da_tabela = indice
+
+    def _cursor_na_tabela(self) -> None:
+        """Layout da Tabela (aba contextual): aparece com o cursor numa tabela e some fora dela;
+        se estava aberta, a faixa volta para a aba de antes."""
+        em_tabela = self._editor.textCursor().currentTable() is not None
+        indice = ABAS.index(ABA_TABELA)
+        visivel = self._abas.isTabVisible(indice)
+        if em_tabela and not visivel:
+            self._abas.setTabVisible(indice, True)
+        elif not em_tabela and visivel:
+            if self._abas.currentIndex() == indice:
+                self._abas.setCurrentIndex(self._aba_antes_da_tabela)
             self._abas.setTabVisible(indice, False)
 
     def aba_atual(self) -> str:

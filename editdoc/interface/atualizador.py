@@ -15,7 +15,7 @@ from PySide6.QtCore import Qt, QObject, QSignalBlocker, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QComboBox, QFontComboBox, QTextEdit
 
-from editdoc.edicao import imagens, tabelas
+from editdoc.edicao import imagens, tabelas, tabelas_layout
 from editdoc.edicao.estado import ler
 from editdoc.interface.comandos import QUEBRA_DE_SECAO_DAS_ACOES  # 0.1.12
 from editdoc.interface.comandos import (ALINHAMENTOS, COMENTARIO, EDICAO_DE_FAIXA, ESPACAMENTOS,
@@ -84,6 +84,9 @@ class AtualizadorDeEstado(QObject):
         if em_tabela:
             c.acao("mesclar_celulas").setEnabled(tabelas.pode_mesclar(cursor))
             c.acao("dividir_celula").setEnabled(tabelas.pode_dividir(cursor))
+        # Linha de cabecalho (aba Layout da Tabela): marcado quando a linha do cursor repete.
+        c.acao("repetir_cabecalho").setChecked(
+            em_tabela and tabelas_layout.cabecalho_na_selecao(self._editor))
         c.acao("tamanho_imagem").setEnabled(imagens.imagem_selecionada(self._editor) is not None)
         # Objeto selecionado (0.1.9): posicao, tamanho e quebra; a quebra atual fica marcada.
         quebra = getattr(self._editor, "quebra_do_selecionado", lambda: None)()
