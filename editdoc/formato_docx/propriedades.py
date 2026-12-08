@@ -151,6 +151,22 @@ def filhos_de(texto: str | None) -> list:
         return []
 
 
+def rpr_com_oculto(extras: str | None, oculto: bool) -> str | None:
+    """O w:rPr dos extras com o w:vanish ligado ou desligado (0.1.41: o campo XE do indice
+    remissivo e' texto oculto). Os outros filhos ficam como estao; None se nao sobra nenhum."""
+    filhos = [f for f in filhos_de(extras) if f.tag != q("vanish")]
+    if oculto:
+        filhos.append(etree.Element(q("vanish")))
+        filhos.sort(key=lambda f: ORDEM_RPR.index(etree.QName(f).localname)
+                    if etree.QName(f).localname in ORDEM_RPR else len(ORDEM_RPR))
+    return canonico("rPr", filhos)
+
+
+def tem_oculto(extras: str | None) -> bool:
+    """O w:rPr dos extras tem w:vanish."""
+    return any(f.tag == q("vanish") for f in filhos_de(extras))
+
+
 def margens_da_celula_tw(texto: str | None) -> tuple | None:
     """(sup, esq, inf, dir) em twips do w:tcMar guardado nos extras da celula (0.1.25), ou None.
 

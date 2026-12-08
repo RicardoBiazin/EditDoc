@@ -952,6 +952,7 @@ class PainelDocumento(VistaPaginas):
                                 *pq_opacos.PROPS_DE_OPACO, *pq_marcas.PROPS_DE_MARCA,
                                 *pq_secoes.PROPS_DE_QUEBRA):
                 limpo.clearProperty(propriedade)
+            pq_props.sem_oculto(limpo)  # 0.1.41: depois do XE o texto nao herda o w:vanish
             self._cursor.insertText(texto, limpo)
         elif para_digitar is not formato:
             self._cursor.insertText(texto, para_digitar)
@@ -1146,6 +1147,8 @@ class PainelDocumento(VistaPaginas):
         for propriedade in (*_PROPS_IMAGEM, *pq_campos.PROPS_DE_CAMPO, *pq_opacos.PROPS_DE_OPACO,
                             *pq_marcas.PROPS_DE_MARCA, *pq_secoes.PROPS_DE_QUEBRA):
             base.clearProperty(propriedade)
+        if pq_marcas.eh_marca(c.charFormat()):
+            pq_props.sem_oculto(base)  # 0.1.41: depois de um XE
         bf = QTextBlockFormat(c.blockFormat())
         for propriedade in (pq_notas.PROP_QUEBRA_NOTA, pq_secoes.PROP_QUEBRA_SECAO,
                             pq_listas.PROP_SAIU_DA_LISTA, pq_paginacao.PROP_QUEBRA_REGRA):

@@ -83,6 +83,8 @@ ROTULOS = {
     "atualizar_sumario": "Atualizar Sumário",
     "inserir_legenda": "Inserir Legenda", "referencia_cruzada": "Referência Cruzada",
     "atualizar_campos": "Atualizar Campos",
+    "marcar_entrada_indice": "Marcar Entrada", "inserir_indice": "Inserir Índice",
+    "atualizar_indice": "Atualizar Índice",
 }
 
 #: Nome da aba contextual do cabecalho e do rodape.
@@ -595,6 +597,12 @@ class Faixa(QFrame):
                 "inserir_legenda", "referencia_cruzada", "inserir_indice_ilustracoes",
                 "atualizar_indice_ilustracoes", "atualizar_numeros_indice_ilustracoes",
                 "atualizar_campos")]))
+        indice_remissivo = GrupoFaixa(
+            "Índice", _duas_linhas(
+                [_botao(c, "marcar_entrada_indice"), _botao(c, "inserir_indice")],
+                [_botao(c, "atualizar_indice")]),
+            _menu("Índice", [c.acao(i) for i in (
+                "marcar_entrada_indice", "inserir_indice", "atualizar_indice")]))
         notas = GrupoFaixa(
             "Notas de Rodapé", _duas_linhas(
                 [_botao(c, "inserir_nota_rodape"), _botao(c, "inserir_nota_fim")],
@@ -603,7 +611,8 @@ class Faixa(QFrame):
             _menu("Notas de Rodapé", [c.acao(i) for i in (
                 "inserir_nota_rodape", "inserir_nota_fim", "proxima_nota", "nota_anterior",
                 "opcoes_notas")]))
-        linha = LinhaDeGrupos([sumario, notas, legendas], [legendas, notas, sumario])
+        linha = LinhaDeGrupos([sumario, notas, legendas, indice_remissivo],
+                              [indice_remissivo, legendas, notas, sumario])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha

@@ -36,7 +36,7 @@ from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QPen, QTextBloc
 
 from editdoc import log_interno
 from editdoc.formato_docx.propriedades import (AparenciaParagrafo, aparencia_paragrafo,
-                                               aparencia_run)
+                                               aparencia_run, rpr_com_oculto, tem_oculto)
 
 log = log_interno.obter(__name__)
 
@@ -80,6 +80,20 @@ def tirar_rpr(cf: QTextCharFormat) -> None:
     cf.clearProperty(PROP_RPR_EXTRA)
     for prop in PROPS_APARENCIA_CARACTERE:
         cf.clearProperty(prop)
+
+
+def sem_oculto(cf: QTextCharFormat) -> None:
+    """Tira o texto oculto (w:vanish) dos extras do formato (0.1.41). O texto digitado logo depois
+    da marca de um campo oculto (o XE do indice remissivo) herda o formato dela: sem isto ele
+    sairia oculto no arquivo."""
+    extras = extras_de_rpr(cf)
+    if not extras or not tem_oculto(extras):
+        return
+    resto = rpr_com_oculto(extras, False)
+    if resto:
+        cf.setProperty(PROP_RPR_EXTRA, resto)
+    else:
+        cf.clearProperty(PROP_RPR_EXTRA)
 
 
 def aplicar_rpr(cf: QTextCharFormat, extras: str | None) -> None:

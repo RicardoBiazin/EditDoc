@@ -9,8 +9,9 @@ reaproveitado, como o Word). Um passo de desfazer; o numero da pagina e' corrigi
 "Atualizar campos": recalcula os campos SEQ (contando na ordem do documento), os REF (o texto do
 marcador, de agora) e os PAGEREF (a pagina do marcador, no layout de agora, com o formato e o
 recomeco da secao, como o PAGE). Campo com opcao que o EditDoc nao entende fica como veio. Os
-sumarios e indices nao sao refeitos (so' os numeros de pagina deles): para isso, "Atualizar
-Sumario". Nada disso roda sozinho.
+sumarios e indices de ilustracoes nao sao refeitos (so' os numeros de pagina deles): para isso,
+"Atualizar Sumario". O INDEX (indice remissivo, 0.1.41) e' refeito se o texto dele mudou
+(`edicao/indice.py`). Nada disso roda sozinho.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from dataclasses import dataclass
 
 from PySide6.QtGui import QTextCursor
 
+from editdoc.edicao import indice as ed_indice
 from editdoc.edicao import legendas as ed_leg
 from editdoc.edicao import sumario as ed_sumario
 from editdoc.modelo import legendas as mod
@@ -296,9 +298,11 @@ def atualizar_campos(editor) -> bool:
     c.endEditBlock()
     mudou_paginas = ed_sumario._corrigir_numeros(editor, None, juntar=bool(n_seq or trocas),
                                                  todos=True)
+    n_indices, _entradas = ed_indice.atualizar(
+        editor, so_se_mudou=True, juntar=bool(n_seq or trocas or mudou_paginas), todos=True)
     ed_sumario._depois(editor)
     n_ref = len(trocas)
-    if not (n_seq or n_ref or mudou_paginas):
+    if not (n_seq or n_ref or mudou_paginas or n_indices):
         _recado(editor, "Os campos já estavam atualizados.")
         return True
     partes = []
@@ -308,5 +312,7 @@ def atualizar_campos(editor) -> bool:
         partes.append(f"{n_ref} {'referência' if n_ref == 1 else 'referências'}")
     if mudou_paginas:
         partes.append("números de página")
+    if n_indices:
+        partes.append("índice remissivo" if n_indices == 1 else f"{n_indices} índices remissivos")
     _recado(editor, "Campos atualizados: " + ", ".join(partes) + ".")
     return True

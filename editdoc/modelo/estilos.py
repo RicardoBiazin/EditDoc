@@ -66,10 +66,12 @@ NOMES_PT = {
     "list number": "Numerada",
     "toc heading": "Título do Sumário",
     "table of figures": "Índice de Ilustrações",
+    "index heading": "Título do Índice Remissivo",
 }
 for _n in range(1, 10):
     NOMES_PT[f"heading {_n}"] = f"Título {_n}"
     NOMES_PT[f"toc {_n}"] = f"Sumário {_n}"  # sumario (TOC): as linhas de cada nivel
+    NOMES_PT[f"index {_n}"] = f"Remissivo {_n}"  # indice remissivo (INDEX), 0.1.41
 _NOME_CANONICO = {v.lower(): k for k, v in NOMES_PT.items()}
 _TITULO = re.compile(r"heading ([1-9])")
 
@@ -443,6 +445,17 @@ def estilos_latentes() -> list[Estilo]:
                prioridade=99, revelar_ao_usar=True, paragrafo={"espaco_depois_tw": 0}),
         Estilo("TOCHeading", "TOC Heading", baseado_em="Heading1", proximo="Normal", rapido=True,
                prioridade=39, revelar_ao_usar=True, nivel=9),
+        # Indice remissivo (0.1.41): as linhas de cada nivel ("index N", recuo suspenso de 12 pt
+        # por nivel, sem espaco depois) e o titulo de cada grupo (a letra), como o Word.
+        *(Estilo(f"Index{n}", f"index {n}", baseado_em="Normal", proximo="Normal", prioridade=99,
+                 revelar_ao_usar=True,
+                 paragrafo={"espaco_depois_tw": 0, "espacamento_linha_pct": 100,
+                            "recuo_esquerdo_tw": 240 * n, "recuo_primeira_linha_tw": -240})
+          for n in range(1, 10)),
+        Estilo("IndexHeading", "index heading", baseado_em="Normal", proximo="Normal",
+               prioridade=99, revelar_ao_usar=True,
+               paragrafo={"espaco_antes_tw": 240, "espaco_depois_tw": 120},
+               caractere={"negrito": True}),
     ]
 
 
@@ -476,6 +489,8 @@ def _latentes_word() -> dict:
                     {"italico": True, "cor_hex": "44546A", "tamanho_meio_pt": 18}),
         "TOCHeading": ("TOC Heading", p, "Heading1", {}, {}),
         "TableofFigures": ("table of figures", p, "Normal", {"espaco_depois_tw": 0}, {}),
+        "IndexHeading": ("index heading", p, "Normal",
+                         {"espaco_antes_tw": 240, "espaco_depois_tw": 120}, {"negrito": True}),
         "Mention": ("Mention", c, None, {}, {"cor_hex": "2B579A"}),
         "UnresolvedMention": ("Unresolved Mention", c, None, {}, {"cor_hex": "605E5C"}),
         "BalloonText": ("Balloon Text", p, "Normal",
@@ -495,6 +510,9 @@ def _latentes_word() -> dict:
                   {"italico": True, "cor_hex": "404040"}),
     }
     for n in range(1, 10):
+        tabela[f"Index{n}"] = (f"index {n}", p, "Normal",
+                               {"espaco_depois_tw": 0, "espacamento_linha_pct": 100,
+                                "recuo_esquerdo_tw": 240 * n, "recuo_primeira_linha_tw": -240}, {})
         tabela[f"TOC{n}"] = (f"toc {n}", p, "Normal",
                              {"espaco_depois_tw": 100, **({"recuo_esquerdo_tw": 220 * (n - 1)}
                                                           if n > 1 else {})}, {})

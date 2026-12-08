@@ -175,6 +175,8 @@ class JanelaPrincipal(QMainWindow):
                                      "legenda": self.inserir_legenda,
                                      "indice_ilustracoes": self.inserir_indice_ilustracoes,
                                      "referencia_cruzada": self.referencia_cruzada,
+                                     "entrada_indice": self.marcar_entrada_indice,
+                                     "indice": self.inserir_indice,
                                  }, ao_exibir={
                                      "criar_estilo": self.criar_estilo,
                                      "modificar_estilo": self.modificar_estilo,
@@ -567,6 +569,41 @@ class JanelaPrincipal(QMainWindow):
             return False
         alvo, o_que, hiperlink = escolha
         feito = ed_referencias.inserir(self.painel, alvo, o_que, hiperlink)
+        self.painel.setFocus()
+        return feito
+
+    # -- indice remissivo (0.1.41) -------------------------------------------------
+
+    def _pedir_entrada_indice(self, principal: str) -> dict | None:
+        """O dialogo de Marcar Entrada. Os testes trocam este metodo."""
+        from editdoc.interface import dialogo_indice
+        return dialogo_indice.pedir_entrada(self, principal)
+
+    def _pedir_indice(self) -> dict | None:
+        """O dialogo de Inserir Indice. Os testes trocam este metodo."""
+        from editdoc.interface import dialogo_indice
+        return dialogo_indice.pedir_indice(self)
+
+    def marcar_entrada_indice(self) -> bool:
+        """Referencias > Marcar Entrada: o texto selecionado vira a entrada sugerida."""
+        from editdoc.edicao import indice as ed_indice
+        escolha = self._pedir_entrada_indice(ed_indice.texto_selecionado(self.painel))
+        if escolha is None:
+            self.painel.setFocus()
+            return False
+        feito = ed_indice.marcar(self.painel, escolha["principal"], escolha["sub"],
+                                 escolha["negrito"], escolha["italico"], escolha["consulte"])
+        self.painel.setFocus()
+        return feito
+
+    def inserir_indice(self) -> bool:
+        """Referencias > Inserir Indice: a letra de cabecalho vem do dialogo."""
+        from editdoc.edicao import indice as ed_indice
+        escolha = self._pedir_indice()
+        if escolha is None:
+            self.painel.setFocus()
+            return False
+        feito = ed_indice.inserir(self.painel, escolha["cabecalho"])
         self.painel.setFocus()
         return feito
 
