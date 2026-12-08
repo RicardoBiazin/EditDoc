@@ -104,6 +104,8 @@ SUITES = [
      "0.1.37: legendas (SEQ), indice de ilustracoes, referencia cruzada, F9, sumario com numero de lista, \\t, \\b"),
     ("teste_indice.py",
      "0.1.41: indice remissivo (XE e INDEX): marcar entrada, inserir, atualizar, F9, ordem, paginas, Word"),
+    ("teste_mala_direta.py",
+     "mala direta: fonte CSV e xlsx (limites, hostil), MERGEFIELD, visualizar, mesclar em documento novo, faixa"),
     ("teste_cabecalho_rodape.py",
      "cabecalho e rodape: .docx, oraculo, limites, tela, edicao no lugar, desfazer e faixa"),
     ("teste_estilos.py",
@@ -179,7 +181,8 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_impressao.py", "teste_colunas.py", "teste_secoes.py",
                                "teste_notas.py", "teste_desempenho.py", "teste_formulario.py",
                                "teste_sumario.py", "teste_legendas.py", "teste_listas_edicao.py",
-                               "teste_celulas_dividir.py", "teste_indice.py")
+                               "teste_celulas_dividir.py", "teste_indice.py",
+                               "teste_mala_direta.py")
 
 
 def main() -> int:

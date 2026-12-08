@@ -88,6 +88,17 @@ class GerenteDeJanelas(QObject):
         janela.trazer_para_frente()
         return janela
 
+    def novo_com_modelo(self, modelo, nome: str) -> JanelaPrincipal:
+        """Janela nova com um documento montado em memoria (a mala direta): sem caminho,
+        alterado (fechar pergunta se salva) e com `nome` no titulo ate' salvar."""
+        janela = self._criar()
+        janela.carregar(modelo, [], None)
+        janela._nome_recuperado = nome
+        janela.painel.documento_corpo().setModified(True)
+        janela._atualizar_titulo()
+        janela.trazer_para_frente()
+        return janela
+
     def abrir(self, caminho: str) -> JanelaPrincipal | None:
         """Abre o .docx em uma janela nova, ou traz a que ja o mostra. None se recusou."""
         if not caminho_aceitavel(caminho):
