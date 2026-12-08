@@ -42,7 +42,7 @@ from PySide6.QtWidgets import QDockWidget, QLabel, QMainWindow, QVBoxLayout, QWi
 
 from editdoc import APP, VERSAO, configuracao, log_interno, recursos
 from editdoc.armazenamento import gravacao
-from editdoc.edicao import busca, tabelas
+from editdoc.edicao import busca, tabelas, tabelas_layout
 from editdoc.edicao import comentarios as ed_comentarios
 from editdoc.edicao import estilos as ed_estilos
 from editdoc.edicao import imagens as ed_imagens
@@ -59,7 +59,7 @@ from editdoc.interface.barra_aviso import BarraAviso, mostrar_lista
 from editdoc.interface.barra_busca import BarraBusca
 from editdoc.interface.botao_arquivo import BotaoArquivo
 from editdoc.interface.comandos import (COMENTARIO, LINK, LISTA_EDITAVEL, LISTA_NUMERADA, QUEBRA_DAS_ACOES, REVISAO,
-                                        TABELA,
+                                        TABELA_NO_MENU,
                                         Comandos)
 from editdoc.interface.controle_zoom import ControleZoom
 from editdoc.interface.faixa import BotaoAcao, Faixa
@@ -165,6 +165,10 @@ class JanelaPrincipal(QMainWindow):
                                  }, ao_inserir={
                                      "tabela": self._inserir_tabela,
                                      "dividir_celulas": self._dividir_celulas,
+                                     "propriedades_tabela": self._propriedades_da_tabela,
+                                     "ordenar_tabela": self._ordenar_tabela,
+                                     "bordas": self._bordas_da_tabela,
+                                     "cor_sombreamento": self._cor_do_sombreamento,
                                      "imagem": self._inserir_imagem,
                                      "tamanho_imagem": self._tamanho_imagem,
                                      "posicao_tamanho": self._posicao_tamanho,
@@ -262,7 +266,7 @@ class JanelaPrincipal(QMainWindow):
                                                ao_atualizar=self._sintonizar)
         self.painel.registrar_atalhos(self.comandos.todas())
         self.painel.registrar_menu_contexto([self.comandos.acao(i) for i in (
-            *TABELA, "tamanho_imagem", "inserir_link", *LINK, *LISTA_NUMERADA, *LISTA_EDITAVEL,
+            *TABELA_NO_MENU, "tamanho_imagem", "inserir_link", *LINK, *LISTA_NUMERADA, *LISTA_EDITAVEL,
             "novo_comentario", *COMENTARIO, *REVISAO)])
         self.painel.registrar_menu_objeto([self.comandos.acao(i) for i in QUEBRA_DAS_ACOES],
                                           self.comandos.acao("posicao_tamanho"))
@@ -888,6 +892,48 @@ class JanelaPrincipal(QMainWindow):
         else:
             tabelas.dividir_celulas(self.painel, colunas, linhas, mesclar)
         self.painel.setFocus()
+
+    # -- layout da tabela (aba contextual) ---------------------------------------------------------
+    def _recusar(self, titulo: str, motivo: str | None) -> None:
+        if motivo is not None:
+            dialogos_modais.avisar(self, titulo, motivo)
+        self.painel.setFocus()
+
+    def _propriedades_da_tabela(self) -> None:
+        """Propriedades da tabela: o dialogo devolve so' o que mudou; a recusa vem com o motivo."""
+        atual = tabelas_layout.propriedades_atuais(self.painel)
+        if atual is None:
+            return
+        mudancas = dialogos_modais.pedir_propriedades_tabela(self, atual)
+        motivo = tabelas_layout.aplicar_propriedades(self.painel, mudancas) if mudancas else None
+        self._recusar("Propriedades da tabela", motivo)
+
+    def _ordenar_tabela(self) -> None:
+        cursor = self.painel.textCursor()
+        tabela = cursor.currentTable()
+        if tabela is None:
+            return
+        coluna, cabecalho, selecao = tabelas_layout.padrao_de_ordenar(self.painel)
+        escolha = dialogos_modais.pedir_ordenar(self, tabela.columns(), coluna, cabecalho, selecao)
+        motivo = None
+        if escolha is not None:
+            coluna, tipo, crescente, cabecalho, so_selecao = escolha
+            motivo = tabelas_layout.ordenar(self.painel, coluna, tipo, crescente, cabecalho,
+                                            so_selecao)
+        self._recusar("Ordenar", motivo)
+
+    def _bordas_da_tabela(self) -> None:
+        escolha = dialogos_modais.pedir_borda(self)
+        motivo = None
+        if escolha is not None:
+            onde, estilo, espessura, cor = escolha
+            motivo = tabelas_layout.aplicar_bordas(self.painel, onde, estilo, espessura, cor)
+        self._recusar("Bordas", motivo)
+
+    def _cor_do_sombreamento(self) -> None:
+        cor = dialogos_modais.pedir_cor(self, "Sombreamento")
+        motivo = tabelas_layout.sombrear(self.painel, cor) if cor is not None else None
+        self._recusar("Sombreamento", motivo)
 
     def _inserir_imagem(self) -> None:
         caminho = dialogos_modais.pedir_arquivo_imagem(self)

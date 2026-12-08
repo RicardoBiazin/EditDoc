@@ -193,6 +193,43 @@ def pedir_dividir_celulas(pai: QWidget | None, colunas: int, linhas: int, varias
     return campo_colunas.value(), campo_linhas.value(), mesclar.isChecked()
 
 
+def pedir_propriedades_tabela(pai: QWidget | None, atual) -> dict | None:
+    """Propriedades da tabela (`tabelas_layout.Propriedades`): so' o que o usuario mudou, nas
+    chaves de `tabelas_layout.aplicar_propriedades`, ou None se cancelar."""
+    from editdoc.interface.dialogo_tabela import DialogoPropriedadesTabela
+    dialogo = DialogoPropriedadesTabela(pai, atual)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.mudancas()
+
+
+def pedir_ordenar(pai: QWidget | None, colunas: int, coluna: int, cabecalho: bool,
+                  selecao: bool) -> tuple[int, str, bool, bool, bool] | None:
+    """Ordenar a tabela: (coluna, tipo, crescente, tem cabecalho, so' a selecao) ou None."""
+    from editdoc.interface.dialogo_tabela import DialogoOrdenar
+    dialogo = DialogoOrdenar(pai, colunas, coluna, cabecalho, selecao)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.escolha()
+
+
+def pedir_borda(pai: QWidget | None) -> tuple[str, str, int, str | None] | None:
+    """Estilo da borda: (onde, estilo, espessura em oitavos de ponto, cor ou None) ou None."""
+    from editdoc.interface.dialogo_tabela import DialogoBorda
+    dialogo = DialogoBorda(pai)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.escolha()
+
+
+def pedir_cor(pai: QWidget | None, titulo: str, atual: str = "FFFFFF") -> str | None:
+    """Uma cor "RRGGBB" ou None se cancelar."""
+    from PySide6.QtGui import QColor
+    from PySide6.QtWidgets import QColorDialog
+    cor = QColorDialog.getColor(QColor("#" + atual), pai, titulo)
+    return cor.name().lstrip("#").upper() if cor.isValid() else None
+
+
 def pedir_arquivo_imagem(pai: QWidget | None) -> str | None:
     caminho, _filtro = QFileDialog.getOpenFileName(pai, "Inserir imagem", "", FILTRO_IMAGEM)
     return caminho or None

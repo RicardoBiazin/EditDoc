@@ -16,7 +16,7 @@ from PySide6.QtWidgets import QTextEdit
 
 from editdoc.edicao import cabecalhos as ed_cabecalhos
 from editdoc.edicao import estilos as ed_estilos
-from editdoc.edicao import formatacao, tabelas
+from editdoc.edicao import formatacao, tabelas, tabelas_layout
 from editdoc.edicao import indice as ed_indice
 from editdoc.edicao import listas as ed_listas
 from editdoc.edicao import notas as ed_notas
@@ -33,6 +33,14 @@ class Definicao:
     marcavel: bool = False
     dica: str = ""
 
+
+#: Sombreamento rapido da tabela: id da acao -> (nome da cor, "RRGGBB").
+_SOMBREAMENTOS = {"sombreamento_cinza": ("Cinza claro", "D9D9D9"),
+                  "sombreamento_amarelo": ("Amarelo claro", "FFF2CC"),
+                  "sombreamento_verde": ("Verde claro", "E2EFDA"),
+                  "sombreamento_azul": ("Azul claro", "DDEBF7"),
+                  "sombreamento_laranja": ("Laranja claro", "FCE4D6"),
+                  "sombreamento_rosa": ("Rosa claro", "F8D7DA")}
 
 DEFINICOES = (
     Definicao("novo", "Novo", ("Ctrl+N",), dica="Novo documento"),
@@ -150,6 +158,38 @@ DEFINICOES = (
     Definicao("mesclar_celulas", "Mesclar células", (), dica="Mesclar as células selecionadas"),
     Definicao("dividir_celula", "Dividir células...", (),
               dica="Dividir a célula (ou as selecionadas) em colunas e linhas"),
+    # Layout da tabela: aba contextual, propriedades, autoajuste, bordas, sombreamento e ordenar.
+    Definicao("propriedades_tabela", "Propriedades da tabela...", (),
+              dica="Largura, alinhamento, altura da linha, margens das células e texto alternativo "
+                   "da tabela"),
+    Definicao("ordenar_tabela", "Ordenar...", (),
+              dica="Ordenar as linhas da tabela pelo texto ou pelo número de uma coluna"),
+    Definicao("repetir_cabecalho", "Repetir linha de cabeçalho", (), True,
+              "Repetir a linha (e as de cima) no alto de cada página"),
+    Definicao("distribuir_colunas", "Distribuir colunas", (),
+              dica="Deixar as colunas da seleção (ou todas) com a mesma largura"),
+    Definicao("distribuir_linhas", "Distribuir linhas", (),
+              dica="Deixar as linhas da seleção (ou todas) com a mesma altura"),
+    Definicao("autoajuste_conteudo", "Autoajustar ao conteúdo", (),
+              dica="Colunas com a largura que o texto pede"),
+    Definicao("autoajuste_janela", "Autoajustar à janela", (),
+              dica="A tabela ocupa toda a largura do texto"),
+    Definicao("autoajuste_fixa", "Largura fixa da coluna", (),
+              dica="As colunas mantêm a largura que têm, sem se ajustar ao texto"),
+    Definicao("bordas_todas", "Todas as bordas", (), dica="Borda em volta de todas as células da seleção"),
+    Definicao("bordas_externas", "Bordas externas", (), dica="Borda só em volta da seleção"),
+    Definicao("bordas_internas", "Bordas internas", (), dica="Borda só entre as células da seleção"),
+    Definicao("bordas_superior", "Borda superior", (), dica="Borda no alto da seleção"),
+    Definicao("bordas_inferior", "Borda inferior", (), dica="Borda no pé da seleção"),
+    Definicao("bordas_esquerda", "Borda esquerda", (), dica="Borda no lado esquerdo da seleção"),
+    Definicao("bordas_direita", "Borda direita", (), dica="Borda no lado direito da seleção"),
+    Definicao("bordas_nenhuma", "Sem borda", (), dica="Tirar todas as bordas das células da seleção"),
+    Definicao("bordas_dialogo", "Estilo da borda...", (),
+              dica="Escolher onde, o estilo, a espessura e a cor da borda"),
+    Definicao("sombreamento_cor", "Sombreamento...", (), dica="Escolher a cor de fundo das células"),
+    Definicao("sombreamento_nenhum", "Sem sombreamento", (), dica="Tirar a cor de fundo das células"),
+    *(Definicao(id_, nome, (), dica=f"Cor de fundo {nome.lower()}")
+      for id_, (nome, _hex) in _SOMBREAMENTOS.items()),
     Definicao("inserir_imagem", "Imagem...", (), dica="Inserir imagem de um arquivo"),
     Definicao("tamanho_imagem", "Tamanho da imagem...", (), dica="Tamanho da imagem em centímetros"),
     # Objetos (0.1.9): posicao, tamanho e quebra de texto do objeto selecionado.
@@ -353,10 +393,29 @@ FORMATO_DAS_ACOES = {"formato_decimal": "decimal", "formato_romano": "lowerRoman
 #: Comandos que so' valem durante a edicao do cabecalho e do rodape.
 EDICAO_DE_FAIXA = ("ir_cabecalho", "ir_rodape", "fechar_cabecalho")
 
+#: Layout da tabela: cor de fundo de cada comando de sombreamento rapido (id -> "RRGGBB").
+SOMBREAMENTO_DAS_ACOES = {id_: hex_ for id_, (_nome, hex_) in _SOMBREAMENTOS.items()}
+#: Bordas rapidas: id da acao -> onde (de `edicao/tabelas_layout.ONDE_DAS_BORDAS`).
+BORDAS_DAS_ACOES = {"bordas_todas": "todas", "bordas_externas": "externas",
+                    "bordas_internas": "internas", "bordas_superior": "superior",
+                    "bordas_inferior": "inferior", "bordas_esquerda": "esquerda",
+                    "bordas_direita": "direita", "bordas_nenhuma": "nenhuma"}
+#: Autoajuste: id da acao -> modo de `edicao/tabelas_layout.autoajustar`.
+AUTOAJUSTE_DAS_ACOES = {"autoajuste_conteudo": "conteudo", "autoajuste_janela": "janela",
+                        "autoajuste_fixa": "fixa"}
+#: Comandos da aba Layout da Tabela que so' valem com o cursor numa tabela.
+TABELA_LAYOUT = ("propriedades_tabela", "ordenar_tabela", "repetir_cabecalho", "distribuir_colunas",
+                 "distribuir_linhas", *AUTOAJUSTE_DAS_ACOES, *BORDAS_DAS_ACOES, "bordas_dialogo",
+                 "sombreamento_cor", "sombreamento_nenhum", *SOMBREAMENTO_DAS_ACOES)
 #: Comandos que so' valem com o cursor numa tabela (o atualizador os habilita).
 TABELA = ("inserir_linha_acima", "inserir_linha_abaixo", "inserir_coluna_esquerda",
           "inserir_coluna_direita", "excluir_linha", "excluir_coluna", "excluir_tabela",
-          "mesclar_celulas", "dividir_celula")
+          "mesclar_celulas", "dividir_celula", *TABELA_LAYOUT)
+#: O que o menu de contexto da tabela oferece (a faixa tem o resto).
+TABELA_NO_MENU = ("inserir_linha_acima", "inserir_linha_abaixo", "inserir_coluna_esquerda",
+                  "inserir_coluna_direita", "excluir_linha", "excluir_coluna", "excluir_tabela",
+                  "mesclar_celulas", "dividir_celula", "propriedades_tabela", "ordenar_tabela",
+                  "distribuir_colunas", "distribuir_linhas")
 
 #: Quebra de texto (0.1.9): id da acao -> quebra de `formato_docx/posicao.py`.
 QUEBRA_DAS_ACOES = {"quebra_linha": "linha", "quebra_quadrado": "quadrado",
@@ -470,6 +529,13 @@ def _quebra(editor, quebra: str) -> None:
         definir(quebra)
 
 
+def _layout_da_tabela(editor, funcao, *args) -> None:
+    """Comando do layout da tabela sem dialogo: a recusa, em portugues, vai para a barra de estado."""
+    motivo = funcao(editor, *args)
+    if isinstance(motivo, str) and hasattr(editor, "mensagem"):
+        editor.mensagem.emit(motivo)
+
+
 def _continuar(editor) -> None:
     if not ed_listas.continuar(editor) and hasattr(editor, "mensagem"):
         editor.mensagem.emit("Não há lista anterior com o mesmo formato para continuar.")
@@ -507,6 +573,15 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         # 0.1.41: com janela, o dialogo pergunta colunas e linhas; sem janela (testes), o padrao.
         "dividir_celula": lambda: _chamar(inserir, "dividir_celulas") if "dividir_celulas" in inserir
         else tabelas.dividir_celula(editor),
+        # Layout da tabela: os dialogos sao da janela; o resto age direto.
+        "propriedades_tabela": lambda: _chamar(inserir, "propriedades_tabela"),
+        "ordenar_tabela": lambda: _chamar(inserir, "ordenar_tabela"),
+        "bordas_dialogo": lambda: _chamar(inserir, "bordas"),
+        "sombreamento_cor": lambda: _chamar(inserir, "cor_sombreamento"),
+        "repetir_cabecalho": lambda: _layout_da_tabela(editor, tabelas_layout.definir_cabecalho),
+        "distribuir_colunas": lambda: _layout_da_tabela(editor, tabelas_layout.distribuir_colunas),
+        "distribuir_linhas": lambda: _layout_da_tabela(editor, tabelas_layout.distribuir_linhas),
+        "sombreamento_nenhum": lambda: _layout_da_tabela(editor, tabelas_layout.sombrear, None),
         # Cabecalho e rodape (M5).
         "editar_cabecalho": lambda: editor.entrar_na_faixa("cabecalho"),
         "editar_rodape": lambda: editor.entrar_na_faixa("rodape"),
@@ -524,6 +599,12 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     for id_, (onde, alinhamento, total) in NUMERO_DAS_ACOES.items():
         executores_inserir[id_] = (lambda o=onde, a=alinhamento, t=total:
                                    ed_cabecalhos.inserir_numero_de_pagina(editor, o, a, t))
+    for id_, modo in AUTOAJUSTE_DAS_ACOES.items():
+        executores_inserir[id_] = lambda m=modo: _layout_da_tabela(editor, tabelas_layout.autoajustar, m)
+    for id_, onde in BORDAS_DAS_ACOES.items():
+        executores_inserir[id_] = lambda o=onde: _layout_da_tabela(editor, tabelas_layout.aplicar_bordas, o)
+    for id_, cor in SOMBREAMENTO_DAS_ACOES.items():
+        executores_inserir[id_] = lambda c=cor: _layout_da_tabela(editor, tabelas_layout.sombrear, c)
     for id_, formato in FORMATO_DAS_ACOES.items():
         executores_inserir[id_] = lambda f=formato: _chamar(layout, "formato_numero", f)
     for id_, quebra in QUEBRA_DAS_ACOES.items():
