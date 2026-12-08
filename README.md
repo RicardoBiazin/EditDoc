@@ -213,8 +213,12 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
   ondulado vermelho** na tela (nunca na impressão nem no PDF, e nada vai para o arquivo). Botão
   direito na palavra abre o menu com as **sugestões** (a primeira em negrito), **Ignorar**,
   **Ignorar tudo** e **Adicionar ao dicionário**; a palavra repetida oferece **Excluir**. A
-  aba **Revisão > Ortografia** (**F7**) vai ao próximo erro, o seleciona e mostra esse menu, e
-  segue para o seguinte até o menu ser fechado (Esc). **Arquivo > Opções** liga e desliga a
+  aba **Revisão > Ortografia** (**F7**) vai ao próximo erro do **corpo, dos cabeçalhos, dos
+  rodapés e das notas** (nessa ordem, a partir de onde você está e dando a volta), o seleciona e
+  mostra esse menu, e segue para o seguinte até o menu ser fechado (Esc); a edição passa para o
+  cabeçalho, o rodapé ou a nota onde está o erro e, ao terminar, volta ao ponto de partida. O
+  sublinhado e o menu valem também enquanto você edita o cabeçalho, o rodapé ou uma nota, e no
+  diálogo **Editar texto da caixa** (botão **Ortografia**, F7, só para a caixa). **Arquivo > Opções** liga e desliga a
   verificação enquanto você digita e escolhe o idioma (padrão: automático, o idioma que o
   arquivo marca com `w:lang` e, na falta, o português do Brasil; o `w:lang` de cada trecho e o
   `w:noProof` valem). Quem corrige é a **API de verificação ortográfica do Windows** (Windows 8
@@ -225,6 +229,17 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **Índice remissivo** (0.1.41): **Referências > Índice > Marcar entrada** (Alt+Shift+X) insere o
+  campo `XE` oculto (entrada, subentrada `Principal:Sub`, negrito, itálico, referência cruzada);
+  **Inserir índice** e **Atualizar índice** geram o `INDEX` (letras, ordem alfabética, subentradas,
+  páginas); **F9** também o refaz.
+- **Editar listas** (0.1.41): "Definir novo formato de número..." e "Ajustar recuos da lista..."
+  (Página Inicial e menu de contexto) editam, nível a nível, a definição da lista do item do cursor
+  (formato, texto, iniciar em, alinhamento, recuos, o que vem depois do número, fonte, negrito e
+  cor), para a lista inteira; Ctrl+Z desfaz.
+- **Dividir células** (0.1.41): a célula, ou a seleção, vira N colunas e M linhas em qualquer tabela
+  (menu de contexto e Inserir > Tabelas > Mesclar), com `gridSpan` e `vMerge` como o Word grava.
+  Um passo de desfazer.
 - **Sumário** (0.1.33), como no Word: **Referências > Sumário > Inserir sumário**
   insere no cursor um sumário com os títulos de nível 1 a 3 (o campo `TOC \o "1-3" \h \z \u`
   do Word), uma linha por título no estilo "Sumário 1", "Sumário 2"... (criado se o documento
@@ -536,24 +551,44 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   objeto (a barra de status avisa); uma nota de rodapé ou um comentário **dentro** de uma
   caixa de texto perdem a referência ao salvar (com aviso), porque o EditDoc não os lê dali. A lista numerada dentro da caixa volta (desde a 0.1.4).
 - Fora desta versão: revisão com controle de alterações,
-  índice remissivo, mala direta, editar equações e formas (elas são
+  mala direta, editar equações e formas (elas são
   preservadas, não editadas; o texto das caixas de texto se edita desde a 0.1.5), seção contínua com colunas na tela (preservada no arquivo), `.doc`, RTF,
   ODT e macros (nunca).
-- Ortografia (0.1.36): só o corpo do documento é verificado (não o cabeçalho, o rodapé, as notas
-  nem as caixas de texto), e só a ortografia: não há gramática. O corretor é o do Windows: sem os
-  idiomas instalados em Configurações > Hora e idioma, o idioma do documento não tem sugestão. O
-  idioma do texto vem do que o arquivo marca; um arquivo em português que marca `en-US` mostra
-  quase tudo sublinhado (o Word faz o mesmo, a menos que detecte o idioma sozinho): escolha o
-  idioma em Arquivo > Opções. Um parágrafo com mais de 30 mil caracteres não é verificado.
-- Numeração de listas: o EditDoc não edita a definição de uma lista do arquivo (fonte,
-  recuo ou texto do número de um nível); a galeria cria definições novas. A tabulação depois do número
+- Ortografia: são verificados o corpo, o cabeçalho, o rodapé, as notas e o texto de uma caixa de
+  texto aberta para edição; o texto de caixa que não está aberta e a caixa só de leitura não são
+  verificados (o F7 do corpo não entra nas caixas), e só a ortografia: não há gramática. O corretor
+  é o do Windows: sem os idiomas instalados em Configurações > Hora e idioma, o idioma do documento
+  não tem sugestão. O idioma vem do que o arquivo marca (o `w:lang` de cada trecho, também no
+  cabeçalho); um arquivo em português que marca `en-US` mostra quase tudo sublinhado (o Word faz o
+  mesmo, a menos que detecte o idioma sozinho): escolha o idioma em Arquivo > Opções. Um parágrafo
+  com mais de 30 mil caracteres não é verificado, em nenhuma parte. Cabeçalho ou rodapé que não
+  aparece em folha nenhuma tem o texto verificado, mas o F7 não o alcança.
+- Índice remissivo (0.1.41): só o texto do corpo entra (um `XE` em cabeçalho, rodapé, nota ou caixa
+  não é contado) e não há "Marcar tudo". O `XE` fica como dois colchetes finos na tela (não saem na
+  impressão nem no PDF) e se apaga selecionando o trecho. O formato é o "Do modelo" do Word (entrada,
+  vírgula e páginas; sem tabulação à direita, sem colunas geradas pelo EditDoc). Subentrada em linha
+  (`\r`), intervalo automático (`\p`, `\g`), tipo de entrada (`\f`), separadores (`\e`, `\k`, `\l`) e `\h`
+  com outro texto não são refeitos: o índice com essas opções fica como veio. A ordem é alfabética
+  sem acento e sem caixa, não a do idioma (`\z`) nem a leitura em japonês (`\y`); entradas que só
+  diferem na caixa viram uma.
+- Editar lista (0.1.41): a edição muda a definição inteira (`w:abstractNum`), como o Word: listas que
+  a compartilham (inclusive as da galeria com o mesmo formato) mudam juntas; nível com
+  `w:lvlOverride` muda só a instância. Itens da lista em cabeçalho ou rodapé mudam de número, fonte e
+  texto mas mantêm o recuo antigo. Tabulações do nível, estilo ligado, reinício, `w:isLgl` e marcador
+  de figura não se editam; a edição não é rastreada pelo controle de alterações; formatos que o
+  EditDoc não calcula aparecem como "Mantido do arquivo".
+- Dividir células (0.1.41): com o controle de alterações ligado a divisão não é rastreada (como
+  inserir linha ou coluna); cada coluna nova tem pelo menos 0,2 cm; vale o limite de 63 colunas,
+  2000 linhas e 5000 células; a linha nova nasce com altura automática. Não há aba contextual de
+  Layout de tabela.
+- Numeração de listas: a galeria cria definições novas e, desde a 0.1.41, o EditDoc edita a de uma
+  lista existente (acima). A tabulação depois do número
   usa as paradas do nível e a padrão do documento, não as tabulações próprias do parágrafo.
   Num documento com milhares de itens, Enter e Backspace entre parágrafos levam mais
   (medido: 50 ms com 3000 itens), porque a numeração é recalculada.
 - Tabelas: digitar DENTRO de uma tabela muito grande continua lento (o Qt refaz a tabela a
   cada tecla; desde a 0.1.31 só ela, não as de baixo;
-  acima de 5000 células a tabela abre como parágrafos, com aviso); "Dividir células" só desfaz
-  mescla. A altura de linha do arquivo vale na tela, no PDF e na impressão desde a 0.1.26
+  acima de 5000 células a tabela abre como parágrafos, com aviso). A altura de linha do arquivo vale na tela, no PDF e na impressão desde a 0.1.26
   ("pelo menos", "exatamente" e "automática"), mas a linha "exatamente" mais baixa que o texto
   não corta o texto como o Word: fica com a altura do texto.
 - Layout por trechos (0.1.31): cada trecho começa até 0,6 twip (0,03 pt) fora do lugar exato

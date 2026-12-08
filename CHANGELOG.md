@@ -1,3 +1,63 @@
+## 0.1.41 - 2026-12-07
+
+Quatro frentes, desenvolvidas em paralelo em branches separadas (`indice`, `lista`, `celulas`,
+`ortografia2`) e reunidas aqui.
+
+### Índice remissivo (XE e INDEX)
+
+**Referências > Índice > Marcar entrada** (Alt+Shift+X) insere um campo `XE` oculto (`w:vanish`) com a
+entrada, a subentrada opcional (`Principal:Sub`), negrito e/ou itálico na página (`\b`, `\i`) e a
+referência cruzada (`\t`). **Inserir índice** põe `INDEX \h "A" \z "1046"` com o resultado pronto: letra
+de cada grupo, entradas em ordem alfabética sem acento e sem caixa (estilos "Remissivo 1" a 9),
+subentradas, "Consulte X" e as páginas do layout do EditDoc. **Atualizar índice** e **F9** o refazem
+(o F9 só se o texto mudou). Os números são texto, como o Word grava: o índice é corrigido depois do
+layout, em até 3 rodadas e num passo só de desfazer. `XE` e `INDEX` de um arquivo do Word voltam como
+vieram até a atualização; o `INDEX` com opção que o EditDoc não refaz (`\b \d \e \f \g \k \l \p \r \s \y`, ou
+`\h` com outro texto) fica como veio. O texto digitado logo depois de uma marca de `XE` não herda mais
+o `w:vanish`. Limites: só o corpo (não cabeçalho, rodapé, notas, caixas), sem "Marcar tudo", formato
+"Do modelo" (sem tabulação à direita), ordem sem a regra do idioma. Prova: `tests/teste_indice.py`
+(178 verificações).
+
+### Editar a definição de uma lista
+
+Com o cursor num item, "Definir novo formato de número..." e "Ajustar recuos da lista..." (botões
+Numeração e Marcadores e menu de contexto) editam, para o nível de 1 a 9: formato (1, a, A, i, I, 01,
+marcador, nenhum), texto do número (`%1.%2)`), iniciar em, alinhamento, posição do número, recuo do
+texto, o que vem depois do número e fonte, negrito e cor. Vale para a lista inteira, como no Word
+(a `w:abstractNum`; nível com `w:lvlOverride` muda só a instância), recompõe o recuo dos itens (o
+recuo próprio fica) e é um passo de desfazer. Na gravação só o `w:lvl` que mudou é remendado; o resto
+do `numbering.xml` volta igual em c14n. Valores que o arquivo não aceitaria são corrigidos antes de
+gravar. Limites: tabulações do nível, estilo ligado, `w:isLgl` e marcador de figura não se editam;
+itens em cabeçalho ou rodapé mudam de número mas mantêm o recuo; a edição não é rastreada.
+Prova: `tests/teste_listas_edicao.py` (115 verificações).
+
+### Dividir células
+
+A célula (ou a seleção) vira N colunas e M linhas em qualquer tabela, pelo diálogo "Dividir células"
+(menu de contexto e Inserir > Tabelas > Mesclar). A grade fica como o Word grava: `w:gridCol` novos,
+`gridSpan` nas outras linhas, `w:tr` novos e `vMerge` nas outras colunas; o texto fica na primeira
+parte; um passo de desfazer. Célula mesclada abre o diálogo com a própria grade (confirmar desfaz a
+mescla, como antes). O `splitCell` do Qt só divide célula já mesclada, então a grade é aberta com
+`insertColumns`/`insertRows` e o resto é mesclado de novo; isso exigiu contornar um defeito do Qt:
+`insertColumns` corrompe a grade quando a célula de referência vem de uma mescla vertical que começou
+acima (189 de 3000 tabelas sorteadas). Limites: cada coluna nova tem pelo menos 0,2 cm; 63 colunas,
+2000 linhas, 5000 células; com o controle de alterações ligado a divisão não é rastreada; célula com
+exclusão rastreada recusa dividir. Prova: `tests/teste_celulas_dividir.py` (131 verificações, com fuzz
+de grades sorteadas).
+
+### Corretor ortográfico no cabeçalho, rodapé, notas e caixas de texto
+
+O sublinhado e o menu (sugestões, Ignorar, Ignorar tudo, Adicionar) valem também na edição de
+cabeçalho, rodapé, nota de rodapé e de fim e no diálogo de texto da caixa, que ganhou o botão
+Ortografia (F7). O F7 percorre corpo, cabeçalhos, rodapés e notas, a partir da parte em edição e
+dando a volta; ao concluir, a edição volta ao ponto de partida (Esc fica no erro). A varredura
+continua em fatias, sem travar a digitação; o sublinhado é só da tela. Limites: caixa de texto só
+no diálogo de edição (o F7 do corpo não entra nas caixas); cabeçalho ou rodapé que não aparece em
+folha nenhuma tem o texto verificado, mas o F7 não o alcança. Prova: `tests/teste_ortografia_partes.py`
+(104 verificações).
+
+Não foi aberto no Word.
+
 ## 0.1.40 - 2026-12-07
 
 Colunas de larguras diferentes (`w:cols` com `equalWidth="0"` e `w:col` de larguras distintas) aparecem
