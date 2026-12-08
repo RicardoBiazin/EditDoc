@@ -147,7 +147,8 @@ DEFINICOES = (
     Definicao("excluir_coluna", "Excluir coluna", (), dica="Excluir as colunas da seleção"),
     Definicao("excluir_tabela", "Excluir tabela", (), dica="Excluir a tabela inteira"),
     Definicao("mesclar_celulas", "Mesclar células", (), dica="Mesclar as células selecionadas"),
-    Definicao("dividir_celula", "Dividir células", (), dica="Desfazer a mescla da célula"),
+    Definicao("dividir_celula", "Dividir células...", (),
+              dica="Dividir a célula (ou as selecionadas) em colunas e linhas"),
     Definicao("inserir_imagem", "Imagem...", (), dica="Inserir imagem de um arquivo"),
     Definicao("tamanho_imagem", "Tamanho da imagem...", (), dica="Tamanho da imagem em centímetros"),
     # Objetos (0.1.9): posicao, tamanho e quebra de texto do objeto selecionado.
@@ -494,7 +495,9 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         "excluir_coluna": lambda: tabelas.excluir_colunas(editor),
         "excluir_tabela": lambda: tabelas.excluir_tabela(editor),
         "mesclar_celulas": lambda: tabelas.mesclar_celulas(editor),
-        "dividir_celula": lambda: tabelas.dividir_celula(editor),
+        # 0.1.41: com janela, o dialogo pergunta colunas e linhas; sem janela (testes), o padrao.
+        "dividir_celula": lambda: _chamar(inserir, "dividir_celulas") if "dividir_celulas" in inserir
+        else tabelas.dividir_celula(editor),
         # Cabecalho e rodape (M5).
         "editar_cabecalho": lambda: editor.entrar_na_faixa("cabecalho"),
         "editar_rodape": lambda: editor.entrar_na_faixa("rodape"),
