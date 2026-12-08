@@ -84,6 +84,8 @@ SUITES = [
      "papel, orientacao e margens no sectPr e na janela; mais de uma secao sem aviso (0.1.12)"),
     ("teste_tabelas.py",
      "tabelas: .docx com mesclas, oraculo, limites, Qt, paginas, Tab e comandos com desfazer"),
+    ("teste_celulas_dividir.py",
+     "0.1.41: dividir celulas em N colunas e M linhas: grade, gridSpan/vMerge, selecao, fuzz, desfazer e arquivo"),
     ("teste_imagens.py",
      "imagens: bytes intactos no .docx, avisos, zoom, alca, colar, dialogo e salvar"),
     ("teste_campos.py",
@@ -170,7 +172,7 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_revisoes.py", "teste_flutuantes.py", "teste_pdf.py",
                                "teste_impressao.py", "teste_colunas.py", "teste_secoes.py",
                                "teste_notas.py", "teste_desempenho.py", "teste_formulario.py",
-                               "teste_sumario.py", "teste_legendas.py")
+                               "teste_sumario.py", "teste_legendas.py", "teste_celulas_dividir.py")
 
 
 def main() -> int:

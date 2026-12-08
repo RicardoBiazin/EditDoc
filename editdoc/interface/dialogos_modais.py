@@ -164,6 +164,35 @@ def pedir_tamanho_tabela(pai: QWidget | None, maximo_linhas: int = 2000,
     return linhas.value(), colunas.value()
 
 
+def pedir_dividir_celulas(pai: QWidget | None, colunas: int, linhas: int, varias: bool,
+                          maximo_colunas: int = 63,
+                          maximo_linhas: int = 2000) -> tuple[int, int, bool] | None:
+    """Dividir células (0.1.41), como o Word: número de colunas e de linhas; com varias celulas
+    selecionadas, "Mesclar células antes de dividir" (marcado por padrao). (colunas, linhas,
+    mesclar antes) ou None se cancelar."""
+    dialogo = QDialog(pai)
+    dialogo.setWindowTitle(f"Dividir células - {APP}")
+    grade = QFormLayout(dialogo)
+    campo_colunas = QSpinBox()
+    campo_colunas.setRange(1, maximo_colunas)
+    campo_colunas.setValue(colunas)
+    campo_colunas.setAccessibleName("Número de colunas")
+    campo_linhas = QSpinBox()
+    campo_linhas.setRange(1, maximo_linhas)
+    campo_linhas.setValue(linhas)
+    campo_linhas.setAccessibleName("Número de linhas")
+    mesclar = QCheckBox("Mesclar células antes de dividir")
+    mesclar.setChecked(True)
+    grade.addRow("Número de colunas:", campo_colunas)
+    grade.addRow("Número de linhas:", campo_linhas)
+    if varias:
+        grade.addRow(mesclar)
+    grade.addRow(_botoes_ok(dialogo))
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return campo_colunas.value(), campo_linhas.value(), mesclar.isChecked()
+
+
 def pedir_arquivo_imagem(pai: QWidget | None) -> str | None:
     caminho, _filtro = QFileDialog.getOpenFileName(pai, "Inserir imagem", "", FILTRO_IMAGEM)
     return caminho or None

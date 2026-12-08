@@ -164,6 +164,7 @@ class JanelaPrincipal(QMainWindow):
                                      "vincular_anterior": self._alternar_vinculo,
                                  }, ao_inserir={
                                      "tabela": self._inserir_tabela,
+                                     "dividir_celulas": self._dividir_celulas,
                                      "imagem": self._inserir_imagem,
                                      "tamanho_imagem": self._tamanho_imagem,
                                      "posicao_tamanho": self._posicao_tamanho,
@@ -807,6 +808,26 @@ class JanelaPrincipal(QMainWindow):
             dialogos_modais.avisar(self, "Inserir tabela",
                                    f"A tabela pode ter no máximo {tabelas.CELULAS_MAXIMAS} "
                                    "células. Com mais que isso a digitação fica lenta demais.")
+        self.painel.setFocus()
+
+    def _dividir_celulas(self) -> None:
+        """Dividir células (0.1.41): o dialogo pergunta colunas e linhas; a recusa vem com o motivo."""
+        cursor = self.painel.textCursor()
+        if cursor.currentTable() is None:
+            return
+        varias = tabelas.varias_celulas(cursor)
+        padrao = tabelas.padrao_da_divisao(cursor)
+        escolha = dialogos_modais.pedir_dividir_celulas(
+            self, padrao[0], padrao[1], varias, tabelas.COLUNAS_MAXIMAS, tabelas.LINHAS_MAXIMAS)
+        if escolha is None:
+            self.painel.setFocus()
+            return
+        colunas, linhas, mesclar = escolha
+        problema = tabelas.problema_da_divisao(self.painel, colunas, linhas, mesclar)
+        if problema is not None:
+            dialogos_modais.avisar(self, "Dividir células", problema)
+        else:
+            tabelas.dividir_celulas(self.painel, colunas, linhas, mesclar)
         self.painel.setFocus()
 
     def _inserir_imagem(self) -> None:

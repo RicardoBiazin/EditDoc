@@ -365,30 +365,380 @@ def mesclar_celulas(editor) -> bool:
 
 
 def pode_dividir(cursor: QTextCursor) -> bool:
+    """Qualquer celula de tabela pode ser dividida (0.1.41); antes so' a mesclada."""
+    return cursor.currentTable() is not None
+
+
+# -- dividir celulas (0.1.41) ---------------------------------------------------------------
+#
+# O Qt so' divide celula que ja' foi mesclada (splitCell). Para dividir a celula comum, e' preciso
+# mexer na grade: o EditDoc abre colunas e linhas na grade (insertColumns, insertRows) e junta o
+# que sobrou, como o Word grava (w:gridCol novo, w:gridSpan nas outras linhas, w:vMerge nas outras
+# colunas); depois solta a celula em celulas 1 x 1 (splitCell) e junta cada pedaco (mergeCells).
+# Medido no Qt 6.12: insertColumns/insertRows alargam sozinhos a celula que atravessa o ponto e
+# criam celula nova (vazia, sem formato) onde a celula acabava; o EditDoc junta essa celula nova a'
+# que acabava ali. Mesclar com celula vazia nao acrescenta paragrafo.
+
+#: Marcas de revisao que a celula ou a linha nova NAO herda da celula dividida.
+_MARCAS_CELULA = ("cellIns", "cellDel", "cellMerge", "tcPrChange")
+_MARCAS_LINHA = ("ins", "del", "trPrChange")
+#: Chaves do JSON da celula que descrevem a LINHA (altura e propriedades do w:trPr).
+_PROPS_LINHA = ("altura_tw", "altura_exata", "altura_auto", "extras_linha")
+_ESTREITA = ("A célula ficaria estreita demais: cada coluna precisa ter pelo menos 0,2 cm. "
+             "Escolha menos colunas.")
+
+
+def _grupos(total: int, partes: int) -> list[int]:
+    """`total` posicoes da grade repartidas em `partes` grupos, o mais iguais possivel."""
+    return [(i + 1) * total // partes - i * total // partes for i in range(partes)]
+
+
+def planejar_colunas(larguras: list[int], n: int, minimo: int = COLUNA_MINIMA_TW):
+    """Como dividir em `n` colunas a celula que cobre as colunas da grade de `larguras` (twips).
+
+    Cada corte cai onde a celula ficaria dividida em partes iguais; se ja' existe uma linha da
+    grade perto (a tolerancia e' pequena), o corte usa ela; senao a coluna da grade que contem o
+    ponto e' partida em duas. Com `n` igual ao numero de colunas da celula (a mesclada), os cortes
+    sao as linhas da grade que ja' existem (desfaz a mescla). Devolve `(passos, cortes, larguras)`
+    ou None se nao der (parte mais estreita que `minimo`): `passos` = (coluna partida, largura da
+    esquerda, largura da direita) na ordem em que se aplicam, cada coluna indexada na lista ja'
+    com os passos anteriores; `cortes` = as linhas da grade (indice da coluna que vem depois)
+    onde a celula se parte; `larguras` = a lista final.
+    """
+    w = [int(x) for x in larguras]
+    if n < 1 or not w:
+        return None
+    if n == 1:
+        return [], [], w
+    if n == len(w):
+        return [], list(range(1, n)), w
+    total = sum(w)
+    tolerancia = max(2, min(30, total // 100))
+    passos: list[tuple[int, int, int]] = []
+    usados: list[int] = []
+    for k in range(1, n):
+        alvo = round(total * k / n)
+        acumulado = [0]
+        for x in w:
+            acumulado.append(acumulado[-1] + x)
+        livres = [i for i in range(1, len(w)) if i not in usados]
+        perto = min(livres, key=lambda i: abs(acumulado[i] - alvo), default=None)
+        if perto is not None and abs(acumulado[perto] - alvo) <= tolerancia:
+            usados.append(perto)
+            continue
+        g = next((i for i in range(len(w)) if acumulado[i] < alvo < acumulado[i + 1]), None)
+        if g is not None:
+            a, b = alvo - acumulado[g], w[g] - (alvo - acumulado[g])
+            if a >= minimo and b >= minimo:
+                w[g:g + 1] = [a, b]
+                passos.append((g, a, b))
+                usados = [u + 1 if u > g else u for u in usados]
+                usados.append(g + 1)
+                continue
+        if perto is None:
+            return None
+        usados.append(perto)
+    cortes = sorted(usados)
+    limites = [0, *cortes, len(w)]
+    for i in range(len(limites) - 1):
+        if sum(w[limites[i]:limites[i + 1]]) < minimo:
+            return None
+    return passos, cortes, w
+
+
+def _mestres_da_faixa(tabela: QTextTable, r: int, n_r: int, c: int, n_c: int) -> list[tuple[int, int]]:
+    """(linha, coluna) das celulas que comecam dentro da faixa, em ordem de leitura."""
+    achadas = []
+    for rr in range(r, r + n_r):
+        for cc in range(c, c + n_c):
+            cel = tabela.cellAt(rr, cc)
+            if (cel.row(), cel.column()) == (rr, cc):
+                achadas.append((rr, cc))
+    return achadas
+
+
+def _exclusao_rastreada(celula) -> bool:
+    """A celula (w:cellDel) ou a linha dela (w:del no w:trPr) esta' excluida com revisao."""
+    from editdoc.formato_docx import revisoes as fx_revisoes
+    from editdoc.formato_docx.nomes import q
+    dado = para_qt.ler_json(celula.format(), para_qt.PROP_CELULA)
+    for chave, marca in (("extras", "cellDel"), ("extras_linha", "del")):
+        valor = dado.get(chave)
+        el = fx_revisoes.elemento_canonico(valor) if isinstance(valor, str) else None
+        if el is not None and el.find(q(marca)) is not None:
+            return True
+    return False
+
+
+def _plano_da_celula(tabela: QTextTable, r0: int, c0: int, n: int, m: int):
+    """O que dividir a celula que comeca em (r0, c0) em `n` colunas e `m` linhas pede: uma
+    mensagem (str) se nao pode, senao o dicionario do plano."""
+    celula = tabela.cellAt(r0, c0)
+    altura, largura = celula.rowSpan(), celula.columnSpan()
+    if _exclusao_rastreada(celula):
+        return ("A célula tem uma exclusão com controle de alterações. Aceite ou rejeite a "
+                "alteração antes de dividir.")
+    plano = planejar_colunas(_larguras_tw(tabela)[c0:c0 + largura], n)
+    if plano is None:
+        return _ESTREITA
+    passos, cortes, _larguras = plano
+    novas_linhas = max(0, m - altura)
+    colunas, linhas = tabela.columns() + len(passos), tabela.rows() + novas_linhas
+    if colunas > COLUNAS_MAXIMAS:
+        return f"A tabela pode ter no máximo {COLUNAS_MAXIMAS} colunas."
+    if linhas > LINHAS_MAXIMAS:
+        return f"A tabela pode ter no máximo {LINHAS_MAXIMAS} linhas."
+    if colunas * linhas > CELULAS_MAXIMAS:
+        return (f"A tabela pode ter no máximo {CELULAS_MAXIMAS} células. Com mais que isso a "
+                "digitação fica lenta demais.")
+    return {"r0": r0, "c0": c0, "altura": altura, "largura": largura, "plano": plano,
+            "novas_linhas": novas_linhas}
+
+
+def padrao_da_divisao(cursor: QTextCursor) -> tuple[int, int]:
+    """(colunas, linhas) que o dialogo oferece: a celula mesclada volta ao que era; a comum
+    oferece duas colunas; a selecao de varias celulas, a propria grade dela."""
+    tabela = cursor.currentTable()
+    if tabela is None:
+        return 2, 1
+    r, n_r, c, n_c = _faixa_selecionada(cursor, tabela, tabela.cellAt(cursor))
+    padrao = (n_c, n_r) if n_c * n_r > 1 else (2, 1)
+    return min(padrao[0], COLUNAS_MAXIMAS), min(padrao[1], LINHAS_MAXIMAS)
+
+
+def varias_celulas(cursor: QTextCursor) -> bool:
+    """A selecao cobre mais de uma celula (o dialogo oferece "Mesclar antes de dividir")."""
     tabela = cursor.currentTable()
     if tabela is None:
         return False
-    celula = tabela.cellAt(cursor)
-    return celula.rowSpan() > 1 or celula.columnSpan() > 1
+    r, n_r, c, n_c = _faixa_selecionada(cursor, tabela, tabela.cellAt(cursor))
+    return len(_mestres_da_faixa(tabela, r, n_r, c, n_c)) > 1
+
+
+def problema_da_divisao(editor, colunas: int, linhas: int, mesclar_antes: bool = True) -> str | None:
+    """Por que nao da' para dividir a selecao em `colunas` x `linhas`, em portugues; None se da'."""
+    tabela, celula, cursor = _celula_atual(editor)
+    if tabela is None:
+        return "O cursor não está em uma tabela."
+    if not (1 <= colunas <= COLUNAS_MAXIMAS and 1 <= linhas <= LINHAS_MAXIMAS):
+        return (f"Use de 1 a {COLUNAS_MAXIMAS} colunas e de 1 a {LINHAS_MAXIMAS} linhas.")
+    if colunas * linhas < 2:
+        return "Escolha mais de uma coluna ou mais de uma linha."
+    r, n_r, c, n_c = _faixa_selecionada(cursor, tabela, celula)
+    mestres = _mestres_da_faixa(tabela, r, n_r, c, n_c)
+    if len(mestres) > 1 and mesclar_antes:
+        if any(_exclusao_rastreada(tabela.cellAt(*m)) for m in mestres):
+            return ("Há células excluídas com controle de alterações na seleção. Aceite ou "
+                    "rejeite a alteração antes de dividir.")
+        largura = sum(_larguras_tw(tabela)[c:c + n_c])
+        if largura // colunas < COLUNA_MINIMA_TW:
+            return _ESTREITA
+        return None
+    plano = _plano_da_celula(tabela, *mestres[0], colunas, linhas)
+    return plano if isinstance(plano, str) else None
+
+
+def _formato_derivado(formato_origem, linha_nova: bool, propriedades_da_linha: dict | None):
+    """Formato (JSON, fundo, alinhamento vertical) para a celula que nasce da divisao da de
+    `formato_origem` (o formato guardado antes de mexer na grade: a celula do Qt fica invalida).
+    As marcas de revisao nao passam. `propriedades_da_linha` (altura e extras da linha) vale
+    quando a celula cai numa linha ja' existente; numa linha nova a altura volta ao automatico."""
+    import json
+    from editdoc.formato_docx import revisoes as fx_revisoes
+    fmt_origem = formato_origem.toTableCellFormat()
+    fmt = QTextTableCellFormat()
+    if fmt_origem.hasProperty(para_qt.PROP_CELULA):
+        dado = para_qt.ler_json(fmt_origem, para_qt.PROP_CELULA)
+        extras = dado.get("extras")
+        if isinstance(extras, str):
+            dado["extras"] = fx_revisoes.sem_elementos(extras, _MARCAS_CELULA)
+        if linha_nova:
+            for chave in _PROPS_LINHA:
+                dado.pop(chave, None)
+            dado["altura_tw"] = None
+            dado["altura_exata"] = False
+            dado["extras_linha"] = None
+        if propriedades_da_linha is not None:
+            for chave in _PROPS_LINHA:
+                dado.pop(chave, None)
+            dado.update(propriedades_da_linha)
+        fmt.setProperty(para_qt.PROP_CELULA, json.dumps(dado, sort_keys=True))
+    if fmt_origem.hasProperty(fmt_origem.Property.BackgroundBrush):
+        fmt.setBackground(fmt_origem.background())
+    if fmt_origem.hasProperty(fmt_origem.Property.TextVerticalAlignment):
+        fmt.setVerticalAlignment(fmt_origem.verticalAlignment())
+    return fmt
+
+
+def _inserir_coluna_na_grade(tabela: QTextTable, pos: int) -> None:
+    """`insertColumns(pos, 1)` do Qt sem o defeito dele: para cada linha o Qt poe a celula nova
+    antes da celula que esta' em (linha, pos) (no fim da tabela, antes da primeira da linha de
+    baixo); se essa celula vem de uma mescla vertical que comecou acima, a celula nova cai na linha
+    errada e a grade fica corrompida (medido no Qt 6.12; 189 de 3000 tabelas sorteadas, e a
+    mesclada em todas as linhas derruba o processo). O EditDoc solta antes essas celulas por linha
+    (splitCell) e junta de novo depois (mergeCells), na grade nova."""
+    linhas, colunas = tabela.rows(), tabela.columns()
+    soltas = set()
+    for i in range(linhas):
+        if pos < colunas:
+            ref, linha_ref = tabela.cellAt(i, pos), i
+        elif i < linhas - 1:
+            ref, linha_ref = tabela.cellAt(i + 1, 0), i + 1
+        else:
+            continue
+        if ref.row() < linha_ref:
+            soltas.add((ref.row(), ref.column(), ref.rowSpan(), ref.columnSpan()))
+    for r, c, _rs, cs in soltas:
+        tabela.splitCell(r, c, 1, cs)
+    tabela.insertColumns(pos, 1)
+    for r, c, rs, cs in soltas:
+        tabela.mergeCells(r, c + 1 if c >= pos else c, rs, cs + 1 if c < pos < c + cs else cs)
+
+
+def _abrir_coluna(tabela: QTextTable, g: int) -> None:
+    """Abre uma coluna nova na grade logo depois da coluna `g`. A celula que atravessa o ponto
+    alarga sozinha (o Qt); onde a celula acabava em `g` o Qt cria uma celula nova, que se junta a'
+    que acabava ali (gridSpan a mais nas outras linhas)."""
+    _inserir_coluna_na_grade(tabela, g + 1)
+    r = 0
+    while r < tabela.rows():
+        cel = tabela.cellAt(r, g)
+        mr, mc, rs = cel.row(), cel.column(), cel.rowSpan()
+        outro = tabela.cellAt(r, g + 1)
+        if (outro.row(), outro.column()) != (mr, mc):
+            tabela.mergeCells(mr, mc, rs, g - mc + 2)
+        r = mr + rs
+
+
+def _abrir_linhas(tabela: QTextTable, pos: int, n: int, c0: int, largura: int) -> None:
+    """Abre `n` linhas na grade antes da linha `pos`. As celulas fora das colunas [c0, c0 +
+    largura) que acabavam na linha `pos - 1` crescem `n` linhas (vMerge nas linhas novas)."""
+    tabela.insertRows(pos, n)
+    col = 0
+    while col < tabela.columns():
+        if c0 <= col < c0 + largura:
+            col = c0 + largura
+            continue
+        x = tabela.cellAt(pos - 1, col)
+        xr, xc, xrs, xcs = x.row(), x.column(), x.rowSpan(), x.columnSpan()
+        if xr + xrs == pos:
+            tabela.mergeCells(xr, xc, xrs + n, xcs)
+        col = xc + xcs
+
+
+def _dividir_na_grade(tabela: QTextTable, ancora: QTextCursor, n: int, m: int) -> bool:
+    """Divide em `n` colunas e `m` linhas a celula que contem `ancora` (um cursor que acompanha
+    a edicao). False, sem mexer em nada, se o plano nao fecha."""
+    celula = tabela.cellAt(ancora)
+    r0, c0 = celula.row(), celula.column()
+    plano = _plano_da_celula(tabela, r0, c0, n, m)
+    if isinstance(plano, str):
+        return False
+    altura, largura = plano["altura"], plano["largura"]
+    passos, cortes, larguras_finais = plano["plano"]
+    k = plano["novas_linhas"]
+    formato_origem = tabela.cellAt(r0, c0).format()
+    cabecalho = tabela.format().headerRowCount()
+    larguras = _larguras_tw(tabela)
+    # 1. colunas da grade (a celula passa a cobrir `largura + len(passos)` colunas)
+    for g, a, b in passos:
+        _abrir_coluna(tabela, c0 + g)
+        larguras[c0 + g:c0 + g + 1] = [a, b]
+    largura += len(passos)
+    # 2. linhas da grade, e a celula volta a ser uma so', cobrindo tudo
+    if k:
+        _abrir_linhas(tabela, r0 + altura, k, c0, largura)
+        tabela.mergeCells(r0, c0, altura + k, largura)
+        if r0 < cabecalho:
+            cabecalho += k  # a linha nova de um cabecalho tambem e' cabecalho
+    fmt_tabela = tabela.format()
+    fmt_tabela.setColumnWidthConstraints([QTextLength(QTextLength.Type.FixedLength, px_de_twips(w))
+                                          for w in larguras])
+    if k:
+        fmt_tabela.setHeaderRowCount(cabecalho)
+    tabela.setFormat(fmt_tabela)
+    # 3. solta em celulas 1 x 1 e junta cada pedaco
+    altura_total = altura + k
+    tabela.splitCell(r0, c0, 1, 1)
+    limites_c = [0, *cortes, len(larguras_finais)]
+    colunas_dos_pedacos = [(limites_c[i], limites_c[i + 1] - limites_c[i]) for i in range(n)]
+    linhas_dos_pedacos = []
+    inicio = 0
+    for tam in _grupos(altura_total, m):
+        linhas_dos_pedacos.append((inicio, tam))
+        inicio += tam
+    pedacos = [(r0 + ri, c0 + ci, rt, ct) for ri, rt in linhas_dos_pedacos
+               for ci, ct in colunas_dos_pedacos]
+    for pr, pc, rt, ct in pedacos:
+        if rt * ct > 1:
+            tabela.mergeCells(pr, pc, rt, ct)
+    # 4. formato dos pedacos novos (o primeiro e' a propria celula, que ja' tem o dela)
+    for pr, pc, _rt, _ct in pedacos[1:]:
+        propriedades = None
+        nova = pr >= r0 + altura
+        if not nova and pr != r0:
+            # linha antiga que a celula atravessava: a altura e' da outra celula que comeca nela
+            propriedades = _propriedades_da_linha(tabela, pr, pedacos)
+            nova = propriedades is None
+        destino = tabela.cellAt(pr, pc)
+        destino.setFormat(_formato_derivado(formato_origem, nova, propriedades))
+    return True
+
+
+def _propriedades_da_linha(tabela: QTextTable, linha: int, pedacos) -> dict | None:
+    """Altura e extras da linha `linha`, lidos da primeira celula que comeca nela e nao e' pedaco
+    da divisao; None se nao ha' (a linha so' tinha a celula dividida)."""
+    inicios = {(pr, pc) for pr, pc, _a, _b in pedacos}
+    for c in range(tabela.columns()):
+        cel = tabela.cellAt(linha, c)
+        if cel.row() == linha and cel.column() == c and (linha, c) not in inicios:
+            dado = para_qt.ler_json(cel.format(), para_qt.PROP_CELULA)
+            return {k: dado[k] for k in _PROPS_LINHA if k in dado}
+    return None
+
+
+def dividir_celulas(editor, colunas: int, linhas: int, mesclar_antes: bool = True) -> bool:
+    """Divide a celula do cursor (ou cada celula da selecao) em `colunas` x `linhas`, como o
+    Word (0.1.41). Com varias celulas selecionadas e `mesclar_antes`, elas viram uma so', que
+    e' dividida (o conteudo todo fica na primeira); sem isso, cada uma e' dividida sozinha. Um
+    passo de desfazer. O conteudo da celula fica na primeira parte (a de cima, a da esquerda).
+    Sem controle de alteracoes na estrutura: como inserir linha/coluna e mesclar, a divisao nao
+    e' rastreada (as marcas de revisao da celula dividida nao passam para as partes novas)."""
+    tabela, celula, cursor = _celula_atual(editor)
+    if tabela is None or problema_da_divisao(editor, colunas, linhas, mesclar_antes) is not None:
+        return False
+    r, n_r, c, n_c = _faixa_selecionada(cursor, tabela, celula)
+    mestres = _mestres_da_faixa(tabela, r, n_r, c, n_c)
+    cursor.beginEditBlock()
+    try:
+        if len(mestres) > 1 and mesclar_antes:
+            tabela.mergeCells(r, c, n_r, n_c)
+            mestres = [(r, c)]
+        ancoras = []
+        for mr, mc in mestres:
+            ancora = tabela.cellAt(mr, mc).firstCursorPosition()
+            ancora.setKeepPositionOnInsert(True)
+            ancoras.append(ancora)
+        primeira = ancoras[0]
+        # de tras para frente: dividir uma celula desloca so' as que vem depois dela
+        for ancora in reversed(ancoras):
+            if not _dividir_na_grade(tabela, ancora, colunas, linhas):
+                break  # passou do limite no meio da selecao: o que ja' foi dividido fica
+        para_qt.aplicar_formatos_das_celulas(tabela)
+    finally:
+        cursor.endEditBlock()
+    editor.setTextCursor(tabela.cellAt(primeira).firstCursorPosition())
+    return True
 
 
 def dividir_celula(editor) -> bool:
-    """Desfaz a mescla da celula do cursor (o Qt so' divide celula mesclada)."""
-    tabela, celula, cursor = _celula_atual(editor)
-    if tabela is None or not pode_dividir(cursor):
+    """Divide com o tamanho padrao do dialogo (sem dialogo): a celula mesclada volta ao que era,
+    a comum ganha uma coluna."""
+    tabela, _celula, cursor = _celula_atual(editor)
+    if tabela is None:
         return False
-    r, c = celula.row(), celula.column()
-    altura, largura = celula.rowSpan(), celula.columnSpan()
-    cursor.beginEditBlock()
-    tabela.splitCell(r, c, 1, 1)
-    for rr in range(r, r + altura):
-        for cc in range(c, c + largura):
-            if (rr, cc) != (r, c):
-                _copiar_formato(tabela.cellAt(r, c), tabela.cellAt(rr, cc))
-    para_qt.aplicar_formatos_das_celulas(tabela)
-    cursor.endEditBlock()
-    editor.setTextCursor(tabela.cellAt(r, c).firstCursorPosition())
-    return True
+    colunas, linhas = padrao_da_divisao(cursor)
+    return dividir_celulas(editor, colunas, linhas)
 
 
 def tabelas_do_documento(doc) -> list[QTextTable]:
