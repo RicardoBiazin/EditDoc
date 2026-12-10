@@ -167,6 +167,11 @@ causou defeito.
   `aplicar_formato_da_forma`; comandos `forma_<chave>`, `inserir_caixa_texto`, `formatar_forma`,
   `editar_texto_forma`, `forma_para_frente`, `forma_para_tras` (nascem travados em documento protegido:
   nenhum entra em `protecao.LEITURA`).
+- Acessibilidade e estrutura (0.1.47): `modelo/acessibilidade_doc.py` (problemas, catalogo, contraste WCAG; sem Qt),
+  `formato_docx/texto_alternativo.py` (descr, decorativa; sem Qt), `edicao/acessibilidade_doc.py` (verificacao em
+  fatias), `edicao/texto_alternativo.py`, `edicao/estrutura.py` (promover, rebaixar, mover secao),
+  `interface/painel_acessibilidade.py`, `interface/acessibilidade_janela.py`,
+  `interface/dialogo_texto_alternativo.py`.
 - Sumario (branch `sumario`): `modelo/sumario.py` (opcoes do TOC, linhas, sem Qt) e
   `edicao/sumario.py` (achar o campo pelas marcas, titulos pelo nivel do bloco, marcadores `_Toc`,
   inserir, atualizar, numeros pela pagina do PAGE); testes em `tests/teste_sumario.py`.
@@ -565,3 +570,9 @@ Testar uma tecla é apertar a tecla (`QTest.keyClick`), não chamar o método.
 | Faixa: Inserir | O grupo Formas é o primeiro a recolher na aba Inserir e Tabelas recolhe antes de Páginas: a 1600 px a aba não cabe expandida, e `teste_acessibilidade` espera o botão Quebra (grupo Páginas) com dica. Grupo ou botão novo nessa aba exige rever `LinhaDeGrupos(..., prioridade)`. |
 | Aviso das caixas | O texto do aviso `CAIXA_DE_TEXTO` aparece em `teste_objetos_opacos.py` (duas vezes) e `teste_caixas_texto.py` (substrings "pode ser editado" e "não são editáveis"): mudou na 0.1.45. |
 | Pintura | `star5`, `leftBrace` e `rightBrace` entram em `_caminho`; `_pintar_linha` desenha a linha e as pontas (`headEnd`/`tailEnd`, lidas em `Figura.seta_ini/seta_fim`). A chave é caminho aberto: sem preenchimento (nasce `noFill`). Nos testes de pixel a âncora fica no 2º parágrafo (o 1º é "Fim do documento." de `doc_do_corpo`): ler a posição por `pf.retangulo_de`, não por constante. |
+| `QTextBlock.setVisible` | Nao esconder titulo recolhido: o `LayoutPaginado` mede cada bloco. O recolher e' so' da arvore do `PainelNavegacao` (chave: nivel, texto, ocorrencia). |
+| Texto alternativo / decorativa | `descr` no `wp:docPr` (Choice) e `alt` no VML; decorativa = `descr` vazio + `adec:decorative` (`formato_docx/texto_alternativo.py`). No Qt: `PROP_DECORATIVA = UserProperty + 701`. Objeto opaco: `edicao/objetos.trocar`. |
+| `modelo/protecao.LEITURA` | `texto_alternativo` fica fora (edita); `verificar_acessibilidade` e `estrutura_topicos` so' leem e entram. |
+| Mover secao no inicio do documento | O Qt perde o formato do bloco; `_mover_blocos` regrava os formatos guardados. Nao simplificar. |
+| `aplicar_estilo("heading N")`, N > 3 | Depende de `estilos_latentes()` criar Titulo 4 a 9; `_mudar_nivel` confere e recusa. |
+| Verificacao de acessibilidade | Nunca sincrona: gerador `Verificacao.passo(orcamento_s)` em fatias de 10 ms, tetos 300 por codigo e 1500 no total. |

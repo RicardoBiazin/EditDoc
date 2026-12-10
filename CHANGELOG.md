@@ -1,3 +1,27 @@
+## 0.1.47 - 2026-12-10
+
+Acessibilidade e estrutura de tópicos.
+
+- **Revisão > Verificar acessibilidade.** Painel lateral (como o do Word) com os problemas por gravidade
+  (Erro, Aviso, Dica); cada item leva ao ponto do documento e mostra como corrigir. Confere: imagem, forma
+  ou caixa sem texto alternativo; tabela sem texto alternativo, sem linha de cabeçalho ou com células
+  mescladas/divididas; três ou mais parágrafos vazios seguidos; título que pula nível; documento sem
+  título; texto de baixo contraste (razão WCAG menor que 4,5, só com cor de texto e fundo explícitos);
+  hiperlink "clique aqui" ou com o endereço cru; fonte menor que 9 pt; idioma não definido; texto em
+  cabeçalho ou rodapé (dica). A verificação anda em fatias de 10 ms, com progresso e tetos (300 por tipo,
+  1500 no total): documento grande não trava a tela.
+- **Texto alternativo** no menu de contexto (imagem e forma), na faixa (Revisão > Acessibilidade) e no
+  painel: diálogo editável, um passo de desfazer, gravado como o Word grava (`descr` do `wp:docPr`; na
+  tabela, `w:tblCaption` e `w:tblDescription`). "Marcar como decorativa" grava `descr` vazio e a extensão
+  `adec:decorative`; a marca volta ao reabrir o arquivo.
+- **Estrutura de tópicos** (Exibir > Estrutura), no painel de navegação: Recolher/Expandir tudo (só a árvore),
+  Promover/Rebaixar título com os subtítulos (Alt+Shift+Esquerda/Direita), Subir/Descer seção
+  (Alt+Shift+Cima/Baixo) e arrastar a seção. Mover é um passo de desfazer e leva texto, formatação, listas e
+  imagens; recusa, com o motivo, seção com tabela, objeto preservado, nota, comentário, alteração
+  controlada ou quebra de seção.
+- Os estilos Título 4 a Título 9 passam a existir ao serem usados (Rebaixar de Título 3 não fazia nada).
+- Provas: `tests/teste_acessibilidade_doc.py` (201 verificações) e `tests/teste_estrutura.py` (108).
+
 ## 0.1.46 - 2026-12-10
 
 Faixa de opções mais arrumada: os botões não ficam mais colados nem desalinhados.

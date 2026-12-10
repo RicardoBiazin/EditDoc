@@ -229,6 +229,11 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **Verificar acessibilidade** (0.1.47): Revisão > Verificar acessibilidade lista os problemas por gravidade, clicáveis,
+  com "como corrigir"; texto alternativo (e "decorativa") para imagens, formas, caixas e tabelas.
+- **Estrutura de tópicos** (0.1.47): Exibir > Estrutura recolhe/expande por título, promove e rebaixa títulos e
+  sobe, desce ou arrasta seções inteiras. Idioma só é acusado se o styles.xml não define `w:lang`; "decorativa" não
+  existe para tabela; objetos dentro de cabeçalho, rodapé e caixas não são verificados.
 - **Faixa de opções** (0.1.46): botões das duas linhas alinhados na mesma coluna, mais respiro entre eles e
   separador entre os grupos.
 - **RTF** (0.1.45): Arquivo > Exportar > Rich Text Format (.rtf) e Arquivo > Abrir aceita `.rtf` (convertido e
