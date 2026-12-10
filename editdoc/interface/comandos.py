@@ -55,6 +55,8 @@ DEFINICOES = (
     Definicao("exportar_pdf", "PDF...", (), dica="Exportar o documento como PDF"),
     Definicao("exportar_odt", "OpenDocument (.odt)...", (),
               dica="Exportar o documento como OpenDocument (LibreOffice)"),
+    Definicao("exportar_rtf", "Rich Text Format (.rtf)...", (),
+              dica="Exportar o documento como Rich Text Format (WordPad e outros editores)"),
     Definicao("exportar_txt", "Texto sem formatação (.txt)...", (),
               dica="Exportar só o texto do documento"),
     Definicao("exportar_html", "Página da web (.html)...", (),
@@ -566,7 +568,7 @@ FORMATACAO_RASTREADA = {
 
 #: Comandos de arquivo: quem os executa e' a janela. Ver `ao_arquivo` em Comandos.
 ARQUIVO = ("novo", "abrir", "salvar", "salvar_como", "fechar", "imprimir",
-           "visualizar_impressao", "exportar_pdf", "exportar_odt", "exportar_txt",
+           "visualizar_impressao", "exportar_pdf", "exportar_odt", "exportar_rtf", "exportar_txt",
            "exportar_html", "exportar_md", "objetos_preservados",
            "opcoes", "recuperar", "novo_de_modelo", "salvar_como_modelo", "informacoes",
            "marcar_como_final")

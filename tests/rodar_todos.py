@@ -74,6 +74,8 @@ SUITES = [
      "0.1.39: zip corrompido, atributos e elementos demais, destino hostil, temporario plantado, abrir sem custo quadratico, mini-fuzz"),
     ("teste_odt.py",
      "0.1.42: exportar e abrir OpenDocument (.odt): pacote ODF 1.3, ida e volta, avisos, .odt hostil, janela"),
+    ("teste_rtf.py",
+     "exportar e abrir Rich Text Format (.rtf): ida e volta, RTF feito a mao, .rtf hostil, fuzz, janela"),
     ("teste_exportar_web.py",
      "exportar Pagina da web (.html) e Markdown (.md): escape, imagens inline, sem script, tabelas, listas, avisos, janela"),
     ("teste_pincel_colar.py",

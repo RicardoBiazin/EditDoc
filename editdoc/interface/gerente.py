@@ -27,6 +27,7 @@ from editdoc.formato_docx import leitor
 from editdoc.formato_docx.avisos import Aviso
 from editdoc.formato_docx.erros import ErroDocx
 from editdoc.formato_odt import leitor as leitor_odt
+from editdoc.formato_rtf import leitor as leitor_rtf
 from editdoc.interface import dialogos_modais, tema
 from editdoc.interface.dialogo_recuperacao import DialogoRecuperacao
 from editdoc.interface.janela_principal import JanelaPrincipal
@@ -144,10 +145,10 @@ class GerenteDeJanelas(QObject):
 
         pai = self._pai_dos_dialogos()
         extensao = alvo.suffix.lower()
-        if extensao not in (".docx", ".odt", ".dotx"):
+        if extensao not in (".docx", ".odt", ".rtf", ".dotx"):
             texto = _MENSAGENS_DE_EXTENSAO.get(
                 extensao,
-                f"O EditDoc abre apenas arquivos .docx e .odt, e modelos .dotx. \"{alvo.name}\" "
+                f"O EditDoc abre apenas arquivos .docx e .odt, o .rtf e modelos .dotx. \"{alvo.name}\" "
                 "não é um deles.")
             dialogos_modais.avisar(pai, "Abrir documento", texto)
             return None
@@ -169,14 +170,15 @@ class GerenteDeJanelas(QObject):
                 return None
 
         try:
-            modelo, avisos = (leitor_odt if extensao == ".odt" else leitor).ler(str(alvo))
+            leitor_do_formato = {".odt": leitor_odt, ".rtf": leitor_rtf}.get(extensao, leitor)
+            modelo, avisos = leitor_do_formato.ler(str(alvo))
         except ErroDocx as erro:
             log.warning("arquivo recusado: %s", erro.codigo)
             dialogos_modais.avisar(pai, "Abrir documento", erro.mensagem)
             return None
 
         janela = self._criar()
-        if extensao == ".odt":
+        if extensao in (".odt", ".rtf"):
             janela.carregar_importado(modelo, avisos, alvo)
         elif extensao == ".dotx":
             janela.carregar_de_modelo(modelo, avisos, f"Novo de {alvo.stem}")

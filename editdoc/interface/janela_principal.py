@@ -155,6 +155,7 @@ class JanelaPrincipal(QMainWindow):
                                      "visualizar_impressao": self.visualizar_impressao,
                                      "exportar_pdf": self.exportar_pdf,
                                      "exportar_odt": self.exportar_odt,
+                                     "exportar_rtf": self.exportar_rtf,
                                      "exportar_txt": self.exportar_txt,
                                      "exportar_html": self.exportar_html,
                                      "exportar_md": self.exportar_md,
@@ -450,10 +451,10 @@ class JanelaPrincipal(QMainWindow):
 
     def carregar_importado(self, modelo: Documento, avisos: list[Aviso],
                            origem: pathlib.Path) -> None:
-        """Poe na janela um .odt convertido (0.1.42): sem caminho, para o Salvar perguntar onde
-        gravar o .docx. O .odt de origem nunca e' o alvo de um Salvar."""
+        """Poe na janela um .odt ou .rtf convertido (0.1.42): sem caminho, para o Salvar perguntar
+        onde gravar o .docx. O arquivo de origem nunca e' o alvo de um Salvar."""
         self.carregar(modelo, avisos, None)
-        self._nome_recuperado = f"{origem.stem} (importado de .odt)"
+        self._nome_recuperado = f"{origem.stem} (importado de {origem.suffix.lower()})"
         self._original_recuperado = str(origem.with_suffix(".docx"))
         self._atualizar_titulo()
 
@@ -1675,6 +1676,55 @@ class JanelaPrincipal(QMainWindow):
             dialogos_modais.mostrar_detalhes(
                 self, "Exportar OpenDocument",
                 f"\"{alvo.name}\" foi gravado, mas o formato OpenDocument não leva tudo:"
+                + "".join(f"\n\n- {a.texto}" if i == 0 else f"\n- {a.texto}"
+                          for i, a in enumerate(avisos)))
+        return True
+
+    def exportar_rtf(self) -> bool:
+        """Arquivo > Exportar > Rich Text Format (.rtf): o documento da tela num .rtf.
+
+        O .rtf e' uma copia: o documento continua aberto, com o mesmo caminho. O que o formato
+        nao leva (comentarios, notas, revisoes, caixas...) vem num aviso depois de gravar.
+        """
+        from editdoc.formato_rtf import escritor as rtf_escritor
+        from editdoc.formato_rtf import leitor as rtf_leitor
+
+        destino = dialogos_modais.pedir_salvar_rtf(self, self._sugestao(".rtf"))
+        if not destino:
+            return False
+        alvo = pathlib.Path(destino)
+        try:
+            dados, avisos = rtf_escritor.escrever(self._modelo_atual())
+        except ErroDocx as erro:
+            log.error("montagem do .rtf falhou: %s", erro)
+            dialogos_modais.avisar(self, "Exportar Rich Text Format", "Não foi possível montar o "
+                                   "arquivo .rtf: o documento tem uma estrutura que o EditDoc "
+                                   "não consegue gravar nesse formato.")
+            return False
+        try:
+            # A releitura antes da troca: um .rtf que o proprio EditDoc nao abre nao substitui nada.
+            gravacao.gravar_bytes(alvo, dados, conferir=rtf_leitor.ler)
+        except (gravacao.SemEspaco, gravacao.FalhaNaTroca, gravacao.DestinoInvalido) as erro:
+            dialogos_modais.avisar(self, "Exportar Rich Text Format", str(erro))
+            return False
+        except ErroDocx as erro:
+            log.error("o .rtf gravado nao pode ser relido: %s", erro)
+            dialogos_modais.avisar(self, "Exportar Rich Text Format", "O arquivo .rtf gerado não "
+                                   "passou na conferência e não foi gravado. Um arquivo que já "
+                                   "existia NÃO foi alterado.")
+            return False
+        except OSError as erro:
+            log.error("exportacao de .rtf para %s falhou: %s", alvo, erro)
+            dialogos_modais.avisar(self, "Exportar Rich Text Format", "Não foi possível gravar o "
+                                   "arquivo. Verifique se ele não está aberto em outro programa e "
+                                   "se há espaço em disco. Um arquivo que já existia NÃO foi "
+                                   "alterado.")
+            return False
+        self.statusBar().showMessage(f"Rich Text Format exportado: {alvo.name}", 6000)
+        if avisos:
+            dialogos_modais.mostrar_detalhes(
+                self, "Exportar Rich Text Format",
+                f"\"{alvo.name}\" foi gravado, mas o formato RTF não leva tudo:"
                 + "".join(f"\n\n- {a.texto}" if i == 0 else f"\n- {a.texto}"
                           for i, a in enumerate(avisos)))
         return True
