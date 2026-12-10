@@ -11,7 +11,9 @@ marcador, de agora) e os PAGEREF (a pagina do marcador, no layout de agora, com 
 recomeco da secao, como o PAGE). Campo com opcao que o EditDoc nao entende fica como veio. Os
 sumarios e indices de ilustracoes nao sao refeitos (so' os numeros de pagina deles): para isso,
 "Atualizar Sumario". O INDEX (indice remissivo, 0.1.41) e' refeito se o texto dele mudou
-(`edicao/indice.py`). Nada disso roda sozinho.
+(`edicao/indice.py`). campos2: tambem DATE, TIME, NUMWORDS, NUMCHARS, NUMPAGES, PAGE e SECTIONPAGES
+comuns, IF e COMPARE simples (`edicao/campos_calculados.py`), no corpo no mesmo passo e, nos
+cabecalhos e rodapes, no desfazer de cada um. Nada disso roda sozinho.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 
 from PySide6.QtGui import QTextCursor
 
+from editdoc.edicao import campos_calculados as ed_calc
 from editdoc.edicao import indice as ed_indice
 from editdoc.edicao import legendas as ed_leg
 from editdoc.edicao import sumario as ed_sumario
@@ -293,16 +296,22 @@ def atualizar_campos(editor) -> bool:
         novo = _resultado(editor, doc, ref, intervalos)
         if plano[ini + 1:fim].replace("￼", "") != novo:
             trocas.append((ini, fim, novo))
-    if trocas:
-        ed_sumario.trocar_resultados(doc, trocas)
+    ctx = ed_calc.contexto(editor)
+    calculados = ed_calc.trocas(doc, ctx, paginas=False)  # PAGE e NUMPAGES do corpo: campo vivo do layout
+    if trocas or calculados:
+        ed_sumario.trocar_resultados(doc, trocas + calculados)
     c.endEditBlock()
-    mudou_paginas = ed_sumario._corrigir_numeros(editor, None, juntar=bool(n_seq or trocas),
+    mudou_paginas = ed_sumario._corrigir_numeros(editor, None,
+                                                 juntar=bool(n_seq or trocas or calculados),
                                                  todos=True)
     n_indices, _entradas = ed_indice.atualizar(
-        editor, so_se_mudou=True, juntar=bool(n_seq or trocas or mudou_paginas), todos=True)
+        editor, so_se_mudou=True,
+        juntar=bool(n_seq or trocas or calculados or mudou_paginas), todos=True)
+    n_paginas_faixa, n_faixa = ed_calc.atualizar_faixas(editor, ctx)
     ed_sumario._depois(editor)
     n_ref = len(trocas)
-    if not (n_seq or n_ref or mudou_paginas or n_indices):
+    n_calc = len(calculados)
+    if not (n_seq or n_ref or n_calc or mudou_paginas or n_indices or n_paginas_faixa or n_faixa):
         _recado(editor, "Os campos já estavam atualizados.")
         return True
     partes = []
@@ -310,6 +319,10 @@ def atualizar_campos(editor) -> bool:
         partes.append(f"{n_seq} {'número de legenda' if n_seq == 1 else 'números de legenda'}")
     if n_ref:
         partes.append(f"{n_ref} {'referência' if n_ref == 1 else 'referências'}")
+    if n_calc:
+        partes.append(f"{n_calc} {'campo calculado' if n_calc == 1 else 'campos calculados'}")
+    if n_paginas_faixa or n_faixa:
+        partes.append("cabeçalho e rodapé")
     if mudou_paginas:
         partes.append("números de página")
     if n_indices:

@@ -863,9 +863,339 @@ def testar_inserir_indice_com_opcoes() -> None:
         _fechar(gerente)
 
 
+# -- campos calculados (F9) ---------------------------------------------------------------------------
+
+def testar_modelo_calculados() -> None:
+    secao("campos calculados (modelo): formato de data do Word em portugues, IF, COMPARE e o que fica")
+    from datetime import datetime
+
+    from editdoc.modelo import campos_calculados as cc
+    from editdoc.modelo.documento import Campo
+
+    dt = datetime(2026, 12, 10, 15, 5, 9)
+    for formato, esperado in (("dd/MM/yyyy", "10/12/2026"), ("d 'de' MMMM 'de' yyyy", "10 de dezembro de 2026"),
+                              ("HH:mm", "15:05"), ("dddd, d MMM yy", "quinta-feira, 10 dez 26"),
+                              ("h:mm AM/PM", "3:05 PM"), ("hh:mm a/p", "03:05 p"),
+                              ("yyyy-MM-dd HH:mm:ss", "2026-12-10 15:05:09"), ("M/d/yy", "12/10/26"),
+                              ("ddd", "qui"), ("MMMM", "dezembro"), ("MM", "12"),
+                              ("'Hoje e'' dia' d", "Hoje e' dia 10")[:1] + ("",)):
+        if not esperado:
+            continue
+        checa_igual(cc.formatar_data(dt, formato), esperado, f"formato {formato!r}")
+    for ruim in ("EEEE", "yyy", "dddddd", "d 'aberto", "MMMMM", "hhh", "Z"):
+        checa(cc.formatar_data(dt, ruim) is None, f"formato que nao se entende fica como veio: {ruim!r}")
+    checa_igual(cc.formatar_data(datetime(2026, 1, 2, 0, 7), "h:mm A/P"), "12:07 A", "meia-noite em 12 h")
+    ctx = cc.Contexto(lambda: dt, lambda: 42, lambda: 300, lambda i, p: f"<{i}@{p}>")
+
+    def R(*codigo, **kw):
+        return cc.resultado(Campo(codigo=tuple(codigo), **kw), 7, ctx)
+    checa_igual(R(" DATE "), "10/12/2026", "DATE sem \\@: dd/MM/yyyy")
+    checa_igual(R(" TIME "), "15:05", "TIME sem \\@: HH:mm")
+    checa_igual(R(' DATE \\@ "dddd" \\* Upper '), "QUINTA-FEIRA", "\\* Upper")
+    checa_igual(R(" DATE \\@ dd/MM/yyyy \\* MERGEFORMAT "), "10/12/2026", "\\@ sem aspas e \\* MERGEFORMAT")
+    for ruim in (" DATE \\l ", " DATE \\s ", ' DATE \\@ "EEEE" ', " DATE \\* roman ", " DATE \\h ", " AUTHOR "):
+        checa(R(ruim) is None, f"fica como veio: {ruim.strip()}")
+    checa_igual(R(" NUMWORDS "), "42", "NUMWORDS")
+    checa_igual(R(" NUMCHARS "), "300", "NUMCHARS")
+    checa(R(" NUMWORDS \\# 0 ") is None, "NUMWORDS com \\# (imagem numerica) fica como veio")
+    checa_igual(R(" PAGE \\* roman "), "<PAGE \\* roman@7>", "PAGE: o layout responde, na posicao do campo")
+    checa_igual(R(" NUMPAGES  \\* MERGEFORMAT "), "<NUMPAGES \\* MERGEFORMAT@7>", "NUMPAGES")
+    checa(R(" PAGE \\p ") is None and R(" PAGE 3 ") is None, "PAGE com opcao estranha fica como veio")
+    checa_igual(R(' IF "a" = "A" "x" "y" '), "x", "IF: igual sem caixa")
+    checa_igual(R(' IF "a" <> "A" "x" "y" '), "y", "IF: diferente")
+    checa_igual(R(" IF 10 > 9 sim nao "), "sim", "IF: numeros comparam como numero (10 > 9)")
+    checa_igual(R(' IF "10" > "9" "sim" "nao" '), "sim", "IF: texto entre aspas que e' numero tambem")
+    checa_igual(R(' IF "abc" > "abd" "sim" "nao" '), "nao", "IF: texto compara como texto")
+    checa_igual(R(' IF "Maria Silva" = "Maria*" "casou" "nao" '), "casou", "IF: = com asterisco")
+    checa_igual(R(' IF "ab" = "a?" "casou" "nao" '), "casou", "IF: = com interrogacao")
+    checa_igual(R(' IF "1,5" <= "1.5" "ok" "nao" '), "ok", "IF: virgula decimal")
+    checa_igual(R(" COMPARE 2 > 10 "), "0", "COMPARE falso")
+    checa_igual(R(' COMPARE "a" = "A" '), "1", "COMPARE verdadeiro")
+    for ruim in (' IF "a" = "b" "x" ', ' IF "a" == "b" "x" "y" ', ' IF "a" = "b" "x" "y" "z" ',
+                 ' IF "a "b" ', ' IF "aaaaaaaaaaaaaaaaaaaaaaaaaaaac" = "a*a*a*a*b" "x" "y" ',
+                 ' COMPARE 1 ~ 2 '):
+        checa(R(ruim) is None, f"IF/COMPARE malformado ou arriscado fica como veio: {ruim.strip()[:28]}")
+    ref = Campo(codigo=(" REF marcador \\h ",), resultado="Nome")
+    checa_igual(R(" IF ", ref, ' = "Nome" "ok" "no" '), "ok", "IF com REF de dentro ja' resolvido")
+    checa_igual(R(' IF "oi ', ref, '" = "oi Nome" "ok" "no" '), "ok", "REF dentro das aspas")
+    mesclado = Campo(codigo=(" MERGEFIELD Cliente ",), resultado="«Cliente»")
+    checa(R(" IF ", mesclado, ' = "x" "a" "b" ') is None, "MERGEFIELD nao mesclado («Cliente»): fica como veio")
+    checa(R(" IF ", Campo(codigo=(" REF m ",), resultado=""), ' = "x" "a" "b" ') is None,
+          "REF sem resultado: fica como veio")
+    checa(R(" IF ", Campo(codigo=(" REF m ",), resultado="Erro! Indicador não definido."),
+            ' = "x" "a" "b" ') is None, "REF com erro: fica como veio")
+    checa(R(" IF ", Campo(codigo=(" AUTHOR ",), resultado="Fulano"), ' = "x" "a" "b" ') is None,
+          "campo de dentro de outro tipo: fica como veio")
+    checa(R(" DATE ", sem_resultado=True) == "10/12/2026", "campo sem resultado tambem se calcula")
+
+
+def _campo_runs(instrucao_ou_codigo, resultado: str, **kw) -> list:
+    codigo = instrucao_ou_codigo if isinstance(instrucao_ou_codigo, tuple) else (instrucao_ou_codigo,)
+    from editdoc.modelo.documento import Campo
+    meio = [] if kw.get("sem_resultado") else [Run(resultado)]  # sem separador, sem resultado
+    return [Run(marca=MarcaCampo("inicio", Campo(codigo=codigo, **kw))), *meio, Run(marca=MarcaCampo("fim"))]
+
+
+def _documento_de_calculados():
+    from editdoc.modelo.documento import Campo
+    ref = Campo(codigo=(" REF m \\h ",), resultado="Nome")
+    mesclado = Campo(codigo=(" MERGEFIELD C ",), resultado="«C»")
+    ps = [
+        Paragrafo(runs=[Run("Data: "), *_campo_runs(' DATE \\@ "dd/MM/yyyy" ', "01/01/2000")]),
+        Paragrafo(runs=[Run("Extenso: "), *_campo_runs(" DATE \\@ \"d 'de' MMMM 'de' yyyy\" ", "x")]),
+        Paragrafo(runs=[Run("Hora: "), *_campo_runs(' TIME \\@ "HH:mm" ', "00:00")]),
+        Paragrafo(runs=[Run("Palavras: "), *_campo_runs(" NUMWORDS ", "00")]),
+        Paragrafo(runs=[Run("Caracteres: "), *_campo_runs(" NUMCHARS ", "000")]),
+        Paragrafo(runs=[Run("Paginas: "), *_campo_runs(" NUMPAGES ", "9", sem_resultado=True)]),
+        Paragrafo(runs=[Run("IF: "), *_campo_runs(' IF "a" = "A" "certo" "errado" ', "?")]),
+        Paragrafo(runs=[Run("IF REF: "), *_campo_runs((" IF ", ref, ' = "Nome" "sim" "nao" '), "?")]),
+        Paragrafo(runs=[Run("IF mesclar: "),
+                        *_campo_runs((" IF ", mesclado, ' = "x" "a" "b" '), "mantido")]),
+        Paragrafo(runs=[Run("COMPARE: "), *_campo_runs(" COMPARE 2 > 10 ", "?")]),
+        Paragrafo(runs=[Run("Estranho: "), *_campo_runs(' DATE \\@ "EEEE" ', "mantido-1")]),
+        Paragrafo(runs=[Run("Travado: "), *_campo_runs(" DATE ", "mantido-2", travado=True)]),
+        Paragrafo(runs=[Run("Autor: "), *_campo_runs(" AUTHOR ", "mantido-3")]),
+    ]
+    ps += _filler("p", 22)
+    ps.append(Paragrafo(runs=[Run("Pagina: "), *_campo_runs(" PAGE \\* roman ", "i", sem_resultado=True)]))
+    return Documento(paragrafos=ps, estilos=catalogo_padrao())
+
+
+def _resultado_do_campo(doc, tipo: str, k: int = 0) -> str:
+    from editdoc.edicao import sumario as ed
+    achados = [(i, f) for i, f, c in ed.campos(doc) if c.tipo() == tipo]
+    i, f = achados[k]
+    return doc.toPlainText()[i + 1:f].replace("￼", "")
+
+
+def testar_f9_calculados() -> None:
+    secao("F9: DATE, TIME, NUMWORDS, NUMCHARS, IF e COMPARE; o resto fica; um desfazer")
+    from datetime import datetime
+
+    from PySide6.QtCore import Qt
+
+    from editdoc import configuracao
+    from editdoc.edicao import campos_calculados as ed_calc
+    from editdoc.edicao import sumario as ed
+    from editdoc.interface.gerente import GerenteDeJanelas
+
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    relogio = ed_calc.agora
+    ed_calc.agora = lambda: datetime(2026, 12, 10, 15, 5, 9)
+    try:
+        with pasta_temporaria() as tmp:
+            gerente = GerenteDeJanelas(configuracao.padrao())
+            j, arquivo = _abrir_janela(gerente, _documento_de_calculados(), tmp)
+            p = j.painel
+            doc = p.documento_corpo()
+            antes = doc.toPlainText()
+            caracteres_antes = len("".join(antes.replace("￼", "").split()))
+            mensagens: list[str] = []
+            p.mensagem.connect(mensagens.append)
+            j.comandos.acao("atualizar_campos").trigger()
+            drenar_eventos(2)
+            R = lambda t, k=0: _resultado_do_campo(doc, t, k)  # noqa: E731
+            checa_igual(R("DATE", 0), "10/12/2026", "DATE \\@ \"dd/MM/yyyy\"")
+            checa_igual(R("DATE", 1), "10 de dezembro de 2026", "DATE \\@ \"d 'de' MMMM 'de' yyyy\"")
+            checa_igual(R("TIME"), "15:05", "TIME \\@ \"HH:mm\"")
+            palavras = len(antes.replace("￼", "").split())
+            checa_igual(R("NUMWORDS"), str(palavras), "NUMWORDS: as palavras do texto de antes de trocar os campos")
+            checa_igual(R("NUMCHARS"), str(caracteres_antes),
+                        "NUMCHARS: os caracteres sem espaco (do texto de antes de trocar os campos)")
+            checa(sum(1 for pr in doc.toPlainText().split("\n") if pr.startswith(("Paginas: ", "Pagina: "))) == 2,
+                  "PAGE e NUMPAGES do corpo seguem como estavam (campos vivos do layout)")
+            checa_igual(R("IF", 0), "certo", "IF \"a\" = \"A\"")
+            checa_igual(R("IF", 1), "sim", "IF com REF resolvido de dentro")
+            checa_igual(R("IF", 2), "mantido", "IF com MERGEFIELD nao mesclado: fica")
+            checa_igual(R("COMPARE"), "0", "COMPARE 2 > 10: 0")
+            checa_igual(R("DATE", 2), "mantido-1", "DATE \\@ \"EEEE\" (formato que nao se entende): fica")
+            checa_igual(R("DATE", 3), "mantido-2", "campo travado (fldLock): fica")
+            checa_igual(R("AUTHOR"), "mantido-3", "campo desconhecido: fica como veio")
+            checa(mensagens and "campos calculados" in mensagens[-1], f"a barra de status diz: {mensagens[-1:]}")
+            depois = doc.toPlainText()
+            # Um Ctrl+Z desfaz tudo.
+            _tecla(p, Qt.Key.Key_Z, ctrl)
+            checa_igual(doc.toPlainText(), antes, "um Ctrl+Z devolve todos os resultados de antes")
+            _tecla(p, Qt.Key.Key_Y, ctrl)
+            checa_igual(doc.toPlainText(), depois, "Ctrl+Y refaz")
+            # F9 de novo com o mesmo relogio: so' o NUMCHARS pode mudar (o texto mudou).
+            j.comandos.acao("atualizar_campos").trigger()
+            drenar_eventos(2)
+            novo = doc.toPlainText()
+            diferentes = [(a, b) for a, b in zip(depois.split("\n"), novo.split("\n")) if a != b]
+            checa(len(diferentes) <= 2 and all(a.startswith(("Caracteres", "Palavras")) for a, _b in diferentes),
+                  f"F9 de novo: so' as contagens acompanham o texto novo: {diferentes}")
+            j.comandos.acao("atualizar_campos").trigger()
+            drenar_eventos(2)
+            checa_igual(doc.toPlainText(), novo, "e a seguinte nao muda mais nada")
+            # Salvar e reabrir: campos validos, mesmo c14n.
+            partes = _partes_salvas(j, arquivo)
+            checa_igual(ordem.validar(partes), [], "o pacote salvo passa no validador")
+            dados = escrever(j._modelo_atual())
+            checa(_c14n(fx.partes_de(dados)["word/document.xml"])
+                  == _c14n(fx.partes_de(escrever(ler(dados)[0]))["word/document.xml"]),
+                  "salvar de novo: o mesmo c14n")
+            xml = partes["word/document.xml"].decode("utf-8")
+            checa(' DATE \\@ "dd/MM/yyyy" ' in xml and ' NUMWORDS ' in xml, "as instrucoes continuam no arquivo")
+            _fechar(gerente)
+    finally:
+        ed_calc.agora = relogio
+
+
+def testar_f9_nos_cabecalhos() -> None:
+    secao("F9 nos cabecalhos e rodapes: PAGE comum vira campo de pagina, DATE leva a data de agora")
+    from datetime import datetime
+
+    from editdoc import configuracao
+    from editdoc.edicao import campos_calculados as ed_calc
+    from editdoc.interface.gerente import GerenteDeJanelas
+    from editdoc.modelo.documento import Campo
+    from editdoc.ponte_qt import campos as pq_campos
+
+    cab = [Paragrafo(runs=[Run("Pagina "), *_campo_runs(" PAGE ", "1", sem_resultado=True),
+                           Run(" de "), *_campo_runs(" NUMPAGES ", "1", sem_resultado=True)])]
+    rod = [Paragrafo(runs=[Run("Em "), *_campo_runs(' DATE \\@ "dd/MM/yyyy" ', "01/01/2000")])]
+    modelo = Documento(paragrafos=_filler("x", 40), estilos=catalogo_padrao(),
+                       cabecalhos={"padrao": cab}, rodapes={"padrao": rod})
+    relogio = ed_calc.agora
+    ed_calc.agora = lambda: datetime(2026, 12, 10, 8, 0)
+    try:
+        with pasta_temporaria() as tmp:
+            gerente = GerenteDeJanelas(configuracao.padrao())
+            j, arquivo = _abrir_janela(gerente, modelo, tmp)
+            p = j.painel
+            faixas = p.layout_pag.faixas.todas()
+            checa_igual(len(faixas), 2, "um cabecalho e um rodape")
+            cabecalho = next(f for f in faixas if f.onde == "cabecalho")
+            rodape = next(f for f in faixas if f.onde == "rodape")
+            checa_igual(len(pq_campos.posicoes_de_campos(cabecalho.doc)), 0,
+                        "o PAGE sem resultado veio como campo comum (nao e' o campo de pagina)")
+            mensagens: list[str] = []
+            p.mensagem.connect(mensagens.append)
+            j.comandos.acao("atualizar_campos").trigger()
+            drenar_eventos(2)
+            checa_igual(len(pq_campos.posicoes_de_campos(cabecalho.doc)), 2,
+                        "depois do F9: PAGE e NUMPAGES sao campos de pagina")
+            checa("01/01/2000" not in rodape.doc.toPlainText() and "10/12/2026" in rodape.doc.toPlainText(),
+                  f"o DATE do rodape: {rodape.doc.toPlainText()!r}")
+            checa(mensagens and "cabeçalho e rodapé" in mensagens[-1], f"a barra de status diz: {mensagens[-1:]}")
+            # No cabecalho agora o valor muda por pagina (o layout pinta); no arquivo vai o campo.
+            partes = _partes_salvas(j, arquivo)
+            checa_igual(ordem.validar(partes), [], "o pacote salvo passa no validador")
+            cab_xml = "".join(v.decode("utf-8") for k, v in partes.items() if k.startswith("word/header"))
+            checa(" PAGE " in cab_xml and " NUMPAGES " in cab_xml, "o cabecalho salvo tem PAGE e NUMPAGES")
+            # F9 de novo: nada a fazer no cabecalho e no rodape.
+            antes = (cabecalho.doc.toPlainText(), rodape.doc.toPlainText())
+            passos = (cabecalho.doc.availableUndoSteps(), rodape.doc.availableUndoSteps())
+            j.comandos.acao("atualizar_campos").trigger()
+            drenar_eventos(2)
+            checa_igual(((cabecalho.doc.toPlainText(), rodape.doc.toPlainText()),
+                         (cabecalho.doc.availableUndoSteps(), rodape.doc.availableUndoSteps())),
+                        (antes, passos), "F9 de novo: o cabecalho e o rodape nao mudam")
+            _fechar(gerente)
+    finally:
+        ed_calc.agora = relogio
+
+
+def testar_documento_do_word_com_tc() -> None:
+    secao("TOC \\f \\l e TC do Word: abrir e salvar sem atualizar volta igual; Atualizar refaz")
+    from editdoc import configuracao
+    from editdoc.interface.gerente import GerenteDeJanelas
+
+    def par(corpo: str) -> str:
+        return f"<w:p><w:r><w:t xml:space=\"preserve\">{corpo}</w:t></w:r></w:p>"
+
+    corpo = (par("Antes")
+             + "<w:p>" + fx.campo_complexo('TOC \\f "G" \\l "1-3" \\h \\z', "Gráfico um\t3") + "</w:p>"
+             + par("Corpo da pagina")
+             + "<w:p>" + fx.campo_complexo('TC "Gráfico um" \\f G \\l "2" \\n', "") + "</w:p>"
+             + par("Fim"))
+    origem = fx.docx_com_xml(corpo)
+    direto = escrever(ler(origem)[0])
+    with pasta_temporaria() as tmp:
+        arquivo = tmp / "word.docx"
+        arquivo.write_bytes(origem)
+        gerente = GerenteDeJanelas(configuracao.padrao())
+        j = gerente.abrir(str(arquivo))
+        drenar_eventos()
+        p = j.painel
+        salvo = escrever(j._modelo_atual())
+        checa_igual(_c14n(fx.partes_de(salvo)["word/document.xml"]),
+                    _c14n(fx.partes_de(direto)["word/document.xml"]),
+                    "abrir e salvar sem atualizar: o document.xml do escritor, em c14n")
+        xml = fx.partes_de(salvo)["word/document.xml"].decode("utf-8")
+        checa('TC "Gráfico um" \\f G \\l "2" \\n' in xml and 'TOC \\f "G" \\l "1-3" \\h \\z' in xml,
+              "as instrucoes do Word seguem como vieram")
+        j.comandos.acao("atualizar_sumario").trigger()
+        drenar_eventos(2)
+        texto = p.documento_corpo().toPlainText()
+        checa("Gráfico um" in texto.split("\n")[1] and "3" not in texto.split("\n")[1],
+              f"Atualizar sumario refaz o do tipo G, a entrada sem numero (\\n): {texto.split(chr(10))[1]!r}")
+        _fechar(gerente)
+
+
+def testar_dialogos_e_comandos_de_campos() -> None:
+    secao("dialogos de entrada de sumario, Marcar tudo e tipo do indice; comando, atalho e nomes acessiveis")
+    from PySide6.QtWidgets import QToolButton
+
+    import teste_acessibilidade as ta
+    from editdoc import configuracao
+    from editdoc.interface import dialogo_campos, dialogo_indice
+    from editdoc.interface.gerente import GerenteDeJanelas
+
+    d = dialogo_campos.DialogoEntradaSumario(None, "Quadro 1")
+    checa_igual(d.escolha(), {"texto": "Quadro 1", "nivel": 1, "tipo": "", "sem_pagina": False},
+                "a escolha padrao do dialogo de entrada de sumario")
+    checa(d.exemplo.text().strip() == 'TC "Quadro 1"', f"o exemplo mostra o campo ({d.exemplo.text()!r})")
+    d.nivel.setValue(3)
+    d.tipo.setText("g")
+    d.sem_pagina.setChecked(True)
+    checa_igual(d.escolha(), {"texto": "Quadro 1", "nivel": 3, "tipo": "g", "sem_pagina": True},
+                "a escolha com nivel, tipo e sem numero")
+    checa("\\f" in d.exemplo.text() and "\\l" in d.exemplo.text() and "\\n" in d.exemplo.text(),
+          f"o exemplo mostra \\f \\l \\n ({d.exemplo.text()!r})")
+    d.texto.setText("  ")
+    checa(not d._ok.isEnabled(), "sem texto, o botao Marcar fica desligado")
+    d.deleteLater()
+
+    e = dialogo_indice.DialogoEntrada(None, "Banana")
+    checa_igual(e.escolha(), {"principal": "Banana", "sub": "", "negrito": False, "italico": False,
+                              "consulte": ""}, "sem usar Marcar tudo nem tipo: as chaves de antes")
+    e.tipo.setText("x")
+    e.procurar.setText("banana")
+    e.sem_caixa.setChecked(True)
+    e.palavra.setChecked(True)
+    e._tudo_botao.click()
+    checa_igual(e.escolha(), {"principal": "Banana", "sub": "", "negrito": False, "italico": False,
+                              "consulte": "", "tipo": "x", "tudo": True, "procurar": "banana",
+                              "sem_caixa": True, "sem_acento": False, "palavra": True},
+                "o botao Marcar tudo leva o texto a procurar e as opcoes")
+    e.deleteLater()
+    i = dialogo_indice.DialogoIndice(None)
+    checa_igual(i.escolha(), {"cabecalho": True}, "Inserir Indice: sem tipo nem linha: as chaves de antes")
+    i.deleteLater()
+
+    with pasta_temporaria() as tmp:
+        gerente = GerenteDeJanelas(configuracao.padrao())
+        j, _arq = _abrir_janela(gerente, Documento(paragrafos=[Paragrafo(runs=[Run("Texto")])],
+                                                   estilos=catalogo_padrao()), tmp)
+        checa_igual(j.comandos.acao("marcar_entrada_sumario").shortcut().toString(), "Alt+Shift+O",
+                    "Alt+Shift+O marca a entrada de sumario, como no Word")
+        botoes = [b.text() for b in j.faixa._referencias.findChildren(QToolButton)]
+        checa(any("Sumário" in x for x in botoes), "a aba Referencias tem o grupo do Sumario")
+        faltam = ta.nomes_faltando(j)
+        checa(not faltam, "nenhum controle da janela sem nome" + (f" ({faltam[:5]})" if faltam else ""))
+        with ta.Capturador() as capt:
+            dialogo_campos.pedir_entrada_sumario(None, "x")
+            dialogo_indice.pedir_entrada(None, "Banana")
+        checa_igual(len(capt.dialogos), 2, "os dois dialogos foram examinados (nome e ordem de Tab)")
+        _fechar(gerente)
+
+
 def main() -> int:
     testar_modelo_tc()
     testar_modelo_indice()
+    testar_modelo_calculados()
     if not QT:
         return pular("PySide6 nao esta instalado neste venv")
     testar_marcar_e_atualizar_tc()
@@ -873,6 +1203,10 @@ def main() -> int:
     testar_marcar_tudo()
     testar_indice_com_opcoes()
     testar_inserir_indice_com_opcoes()
+    testar_f9_calculados()
+    testar_f9_nos_cabecalhos()
+    testar_documento_do_word_com_tc()
+    testar_dialogos_e_comandos_de_campos()
     return resumir()
 
 

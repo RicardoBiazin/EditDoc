@@ -1,7 +1,6 @@
 """Sumario (Referencias > Sumario): inserir, atualizar o inteiro e so' os numeros, como no Word.
 
-- modelo: as opcoes da instrucao (\\o, \\h, \\n, \\u), o que o EditDoc nao reconstroi (\\t, \\f,
-  \\c), o marcador do PAGEREF, nomes `_Toc` unicos e as linhas geradas;
+- modelo: as opcoes da instrucao (\\o, \\h, \\n, \\u), o que o EditDoc nao reconstroi (\\s, \\d, \\p), o marcador do PAGEREF, nomes `_Toc` unicos e as linhas geradas;
 - inserir: o campo TOC no cursor, em paragrafos proprios; uma linha por titulo 1 a 3 no estilo
   "toc N" (criado), com a tabulacao a direita com pontilhado, o hiperlink e o PAGEREF para o
   marcador `_Toc` que o titulo ganhou; o numero e' a folha do titulo DEPOIS de o sumario empurrar
@@ -58,8 +57,10 @@ def testar_modelo() -> None:
                 "sem \\o: titulos 1 a 9; \\n sem intervalo tira todos os numeros")
     checa_igual(mod.opcoes_da_instrucao(' TOC \\o "4-2" ').ultimo, 9, "intervalo invertido: o padrao")
     checa(mod.reconstruivel(mod.INSTRUCAO_PADRAO) == "", "o TOC padrao se reconstroi")
-    for instr in (" TOC \\f \\h ", " TOC \\l 1-3 \\h ", ' TOC \\h \\z \\a "Figura" '):
+    for instr in (" TOC \\s \\h ", " TOC \\d \\h ", " TOC \\p \\h "):
         checa(mod.reconstruivel(instr) != "", f"nao reconstroi: {instr.strip()}")
+    for instr in (" TOC \\f \\h ", " TOC \\l 1-3 \\h ", ' TOC \\h \\z \\a "Figura" '):
+        checa(mod.reconstruivel(instr) == "", f"campos2: agora reconstroi: {instr.strip()}")
     # 0.1.37: \t, \b e \c passam a ser reconstruidos.
     for instr in (' TOC \\h \\z \\t "Meu;1" ', ' TOC \\h \\z \\c "Figura" ', " TOC \\b trecho "):
         checa(mod.reconstruivel(instr) == "", f"agora reconstroi: {instr.strip()}")

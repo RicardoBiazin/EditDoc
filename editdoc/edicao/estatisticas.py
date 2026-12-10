@@ -83,6 +83,11 @@ def contar(editor, incluir: bool = True,
     cursor = editor.textCursor()
     if cursor.hasSelection():
         return _da_selecao(editor, cursor), True
+    return contar_corpo(editor, incluir, texto_do_corpo), False
+
+
+def contar_corpo(editor, incluir: bool = True, texto_do_corpo: str | None = None) -> Estatisticas:
+    """As estatisticas do corpo inteiro, sem olhar a selecao (o que NUMWORDS e NUMCHARS mostram)."""
     doc = _corpo(editor)
     textos = [texto_do_corpo if texto_do_corpo is not None else doc.toPlainText()]
     if incluir:
@@ -93,7 +98,7 @@ def contar(editor, incluir: bool = True,
         linhas += _linhas_do_bloco(bloco)
         bloco = bloco.next()
     paginas = editor.total_de_paginas() if hasattr(editor, "total_de_paginas") else 1
-    return montar(textos, paginas, doc.blockCount(), linhas), False
+    return montar(textos, paginas, doc.blockCount(), linhas)
 
 
 def _da_selecao(editor, cursor) -> Estatisticas:
