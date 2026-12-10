@@ -62,6 +62,7 @@ from editdoc.interface.botao_arquivo import BotaoArquivo
 from editdoc.interface.comandos import (COMENTARIO, LINK, LISTA_EDITAVEL, LISTA_NUMERADA, QUEBRA_DAS_ACOES, REVISAO,
                                         TABELA_NO_MENU,
                                         Comandos)
+from editdoc.interface.comandos import FORMA_SELECIONADA  # 0.1.45
 from editdoc.interface.controle_zoom import ControleZoom
 from editdoc.interface.faixa import BotaoAcao, Faixa
 from editdoc.interface.guarda_recuperacao import GuardaRecuperacao
@@ -187,6 +188,7 @@ class JanelaPrincipal(QMainWindow):
                                      "imagem": self._inserir_imagem,
                                      "tamanho_imagem": self._tamanho_imagem,
                                      "posicao_tamanho": self._posicao_tamanho,
+                                     "formatar_forma": self._formatar_forma,
                                      "link": self._inserir_link,
                                      "remover_link": self._remover_link,
                                      "abrir_link": self._abrir_link,
@@ -330,6 +332,7 @@ class JanelaPrincipal(QMainWindow):
             "novo_comentario", *COMENTARIO, *REVISAO)])
         self.painel.registrar_menu_objeto([self.comandos.acao(i) for i in QUEBRA_DAS_ACOES],
                                           self.comandos.acao("posicao_tamanho"))
+        self.painel.registrar_menu_forma([self.comandos.acao(i) for i in FORMA_SELECIONADA])
         self.painel.mensagem.connect(lambda texto: self.statusBar().showMessage(texto, 6000))
         # Sem isto o atalho so' funciona quando o foco esta no painel.
         for acao in self.comandos.todas():
@@ -1242,6 +1245,17 @@ class JanelaPrincipal(QMainWindow):
         escolha = dialogo_posicao.pedir(self, dados)
         if escolha:
             self.painel.aplicar_posicao_tamanho(escolha)
+        self.painel.setFocus()
+
+    def _formatar_forma(self) -> None:
+        """Formatar forma (0.1.45): o dialogo, e o que mudou num passo de desfazer."""
+        from editdoc.interface import dialogo_forma
+        formato = self.painel.formato_da_forma()
+        if formato is None:
+            return
+        escolha = dialogo_forma.pedir(self, formato)
+        if escolha:
+            self.painel.aplicar_formato_da_forma(escolha)
         self.painel.setFocus()
 
     # -- hiperlinks (0.1.3) -------------------------------------------------

@@ -42,7 +42,8 @@ GEOMETRIAS = {"rect", "roundRect", "ellipse", "line", "straightConnector1", "tri
               "octagon", "rightArrow", "leftArrow", "upArrow", "downArrow", "leftRightArrow",
               "chevron", "homePlate", "plus", "snip1Rect", "round1Rect", "round2SameRect",
               "flowChartProcess", "flowChartAlternateProcess", "flowChartDecision",
-              "flowChartTerminator", "bentConnector3", "curvedConnector3", "frame"}
+              "flowChartTerminator", "bentConnector3", "curvedConnector3", "frame",
+              "star5", "leftBrace", "rightBrace"}
 #: Espessura de linha das referencias de estilo do tema Office (lnStyleLst), em EMU.
 _LINHA_DO_ESTILO = {1: 6350, 2: 12700, 3: 19050}
 #: Cores do esquema padrao do Office (2013+), para arquivo sem tema.
@@ -108,6 +109,10 @@ class Figura:
     #: WordArt do VML (v:textpath, 0.1.44; a marca d'agua de texto do Word): o texto, a fonte e a
     #: opacidade de 0 a 1 (v:fill opacity). `lavado`: a imagem "descolorida" (gain/blacklevel).
     texto_vml: str = ""
+    #: Pontas da linha (a:ln headEnd e tailEnd, 0.1.45): "triangle", "stealth", "arrow", "oval",
+    #: "diamond"; None = sem ponta. A do inicio fica no canto de cima, a do fim no de baixo.
+    seta_ini: str | None = None
+    seta_fim: str | None = None
     fonte_vml: str = ""
     opacidade: float = 1.0
     lavado: bool = False
@@ -366,6 +371,10 @@ def _preenchimento_e_linha(fig: Figura, sppr, estilo) -> None:
             elif loc == "prstDash":
                 valor = x.get("val") or "solid"
                 fig.linha_tracejada = None if valor == "solid" else valor
+            elif loc in ("headEnd", "tailEnd"):
+                ponta = x.get("type") or "none"
+                setattr(fig, "seta_ini" if loc == "headEnd" else "seta_fim",
+                        None if ponta == "none" else ponta)
     if estilo is not None:
         ref = estilo.find(_A % "fillRef")
         if not tem_preench and ref is not None and _int(ref.get("idx")) > 0:

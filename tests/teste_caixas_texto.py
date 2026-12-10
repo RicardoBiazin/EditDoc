@@ -259,7 +259,7 @@ def testar_tela_e_edicao() -> None:
     texto_aviso = mod_avisos.construir("CAIXA_DE_TEXTO", 3).texto
     checa("pode ser editado" in texto_aviso and "não são editáveis" in texto_aviso
           and not mod_avisos.construir("CAIXA_DE_TEXTO", 3).perde_ao_salvar,
-          "o aviso diz que o texto das caixas e' editavel e as formas nao, sem perda")
+          "o aviso diz que o texto das caixas e' editavel e que grupos e VML nao, sem perda")
     doc.setModified(False)
     painel.close()
     drenar_eventos()
