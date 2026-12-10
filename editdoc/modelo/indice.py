@@ -13,9 +13,12 @@ acento e sem caixa), no estilo "index N" (N e' o nivel), com a letra do grupo an
 ("index heading") quando o codigo pede `\\h "A"`. Cada linha e' "texto, 3, 5": os numeros de pagina
 sao texto simples (o Word tambem grava assim), os mesmos que o layout do EditDoc da' ao XE. Entradas
 que so' diferem na caixa viram uma. Opcoes entendidas: `\\h "A"` (letra do grupo) ou `\\h ""` (sem), `\\c`
-(colunas: so' lida, quem faz as colunas e' a secao em volta do campo) e `\\z` (idioma). `\\b \\d \\e \\f \\g
-\\k \\l \\p \\r \\s \\y` nao: o campo com essas opcoes continua preservado, mas o EditDoc nao o refaz
-(`reconstruivel` devolve o motivo).
+(colunas: so' lida, quem faz as colunas e' a secao em volta do campo) e `\\z` (idioma). campos2: `\\r`
+(subentradas na mesma linha: `Animais, 2: gato, 3; cao, 4`), `\\p "A-C"` (so' as entradas que comecam
+por essas letras), `\\f "t"` (so' o XE do tipo t), `\\b marcador` (so' o trecho do marcador) e os
+separadores `\\e` (entrada e paginas), `\\l` (entre paginas), `\\g` (intervalo de paginas) e `\\k` (da
+referencia cruzada). `\\d \\s \\y` nao: o campo com essas opcoes continua preservado, mas o EditDoc nao o
+refaz (`reconstruivel` devolve o motivo).
 """
 
 from __future__ import annotations
@@ -45,7 +48,11 @@ SEPARADOR = ", "
 SEPARADOR_DE_TRECHO = "–"
 
 #: Opcoes do INDEX que o EditDoc nao refaz.
-_NAO_ENTENDIDAS = "bdefgklprsy"
+_NAO_ENTENDIDAS = "dsy"
+#: O que liga a entrada principal as subentradas na mesma linha (`\\r`).
+SEPARADOR_EM_LINHA = ": "
+#: O que separa uma subentrada da outra na mesma linha (`\\r`).
+SEPARADOR_ENTRE_SUBENTRADAS = "; "
 _COM_ARGUMENTO = "trfy"  # opcoes do XE que levam um texto depois
 
 
@@ -178,10 +185,11 @@ def limpar_texto(texto: str) -> str:
 
 
 def instrucao_xe(principal: str, sub: str = "", negrito: bool = False, italico: bool = False,
-                 consulte: str = "") -> str:
-    """O codigo do XE: ` XE "Principal:Sub" \\b \\i \\t "Consulte X" `. Os dois-pontos do
+                 consulte: str = "", tipo: str = "") -> str:
+    """O codigo do XE: ` XE "Principal:Sub" \\b \\i \\t "Consulte X" \\f "tipo" `. Os dois-pontos do
     `principal` vao com barra (fazem parte do texto); no `sub` separam os niveis."""
     principal, sub, consulte = limpar_texto(principal), limpar_texto(sub), limpar_texto(consulte)
+    tipo = limpar_texto(tipo)
     texto = _escapar(principal, dois_pontos=True)
     if sub:
         texto += ":" + _escapar(sub, dois_pontos=False)
@@ -192,6 +200,8 @@ def instrucao_xe(principal: str, sub: str = "", negrito: bool = False, italico: 
         saida += " \\i"
     if consulte:
         saida += f' \\t "{_escapar(consulte, dois_pontos=False)}"'
+    if tipo:
+        saida += f' \\f "{_escapar(tipo, dois_pontos=False)}"'
     return saida + " "
 
 
@@ -204,8 +214,17 @@ def campo_indice(instrucao: str = INSTRUCAO_PADRAO) -> Campo:
     return Campo(codigo=(instrucao,))
 
 
-def instrucao_do_indice(cabecalho: bool = True) -> str:
-    return INSTRUCAO_PADRAO if cabecalho else ' INDEX \\z "1046" '
+def instrucao_do_indice(cabecalho: bool = True, tipo: str = "", em_linha: bool = False) -> str:
+    """O codigo do INDEX: ` INDEX \\f "t" \\h "A" \\r \\z "1046" `. O padrao e' o do Word."""
+    tipo = limpar_texto(tipo)
+    saida = " INDEX"
+    if tipo:
+        saida += f' \\f "{_escapar(tipo, dois_pontos=False)}"'
+    if cabecalho:
+        saida += ' \\h "A"'
+    if em_linha:
+        saida += " \\r"
+    return saida + ' \\z "1046" '
 
 
 @dataclass(frozen=True)
@@ -213,20 +232,54 @@ class Opcoes:
     """O que a instrucao do INDEX pede."""
     cabecalho: bool = False  # \h "A": a letra do grupo antes dele
     colunas: int | None = None  # \c: so' lida
+    tipo: str = ""  # \f: so' o XE desse tipo (sem \f, so' o XE sem tipo)
+    em_linha: bool = False  # \r: as subentradas na mesma linha da entrada
+    letras: tuple = ()  # \p "A-C": ("A", "C"), as letras de quem entra; () = todas
+    marcador: str = ""  # \b: so' o XE dentro do marcador
+    sep_entrada: str = SEPARADOR  # \e: entre a entrada e a primeira pagina
+    sep_paginas: str = SEPARADOR  # \l: entre uma pagina e outra
+    sep_trecho: str = SEPARADOR_DE_TRECHO  # \g: entre o comeco e o fim de um intervalo (\r do XE)
+    sep_consulte: str = SEPARADOR  # \k: entre a entrada e a referencia cruzada
+
+    def aceita(self, texto: str) -> bool:
+        """A entrada principal `texto` entra no indice (o intervalo de letras do \\p)."""
+        if not self.letras:
+            return True
+        letra = sem_acento(texto)[:1].upper()
+        return letra.isalpha() and self.letras[0] <= letra <= self.letras[1]
+
+
+_LETRAS = re.compile(r"^\s*([A-Za-z])\s*(?:-\s*([A-Za-z])\s*)?$")
+#: Opcao do INDEX -> campo de `Opcoes` com o separador que ela traz.
+_SEPARADORES = {"e": "sep_entrada", "l": "sep_paginas", "g": "sep_trecho", "k": "sep_consulte"}
 
 
 def opcoes_da_instrucao(instrucao: str) -> Opcoes:
     partes = _pedacos(instrucao)
-    cabecalho, colunas = False, None
+    valores: dict = {}
     for k, (especie, valor) in enumerate(partes):
         if especie != "opcao":
             continue
         arg = partes[k + 1][1] if k + 1 < len(partes) and partes[k + 1][0] == "texto" else None
         if valor == "h" and arg is not None:
-            cabecalho = arg.strip() != ""
+            valores["cabecalho"] = arg.strip() != ""
         elif valor == "c" and arg is not None and arg.strip().isdigit():
-            colunas = int(arg.strip())
-    return Opcoes(cabecalho, colunas)
+            valores["colunas"] = int(arg.strip())
+        elif valor == "f" and arg is not None:
+            valores["tipo"] = limpar_texto(_desfazer_barras(arg))
+        elif valor == "r":
+            valores["em_linha"] = True
+        elif valor == "b" and arg is not None:
+            valores["marcador"] = arg.strip()
+        elif valor == "p" and arg is not None:
+            m = _LETRAS.match(_desfazer_barras(arg))
+            if m:
+                a = m.group(1).upper()
+                z = (m.group(2) or m.group(1)).upper()
+                valores["letras"] = (min(a, z), max(a, z))
+        elif valor in _SEPARADORES and arg is not None:
+            valores[_SEPARADORES[valor]] = _desfazer_barras(arg)
+    return Opcoes(**valores)
 
 
 def reconstruivel(instrucao: str) -> str:
@@ -280,11 +333,13 @@ class Pagina:
 
 @dataclass(frozen=True)
 class Linha:
-    """Uma linha do indice. `nivel` 0 e' o cabecalho do grupo (so' o texto)."""
+    """Uma linha do indice. `nivel` 0 e' o cabecalho do grupo (so' o texto). Com `\\r`, `subs` sao
+    as subentradas que ficam na mesma linha (cada uma com as suas)."""
     nivel: int
     texto: str
     paginas: tuple = ()
     consulte: str = ""
+    subs: tuple = ()
 
 
 @dataclass
@@ -295,30 +350,47 @@ class _No:
     consultes: list = field(default_factory=list)
 
 
-def _texto_da_pagina(m: Marca) -> str:
+def _texto_da_pagina(m: Marca, separador: str = SEPARADOR_DE_TRECHO) -> str:
     if m.pagina_fim and m.pagina_fim != m.pagina:
-        return f"{m.pagina}{SEPARADOR_DE_TRECHO}{m.pagina_fim}"
+        return f"{m.pagina}{separador}{m.pagina_fim}"
     return m.pagina
 
 
+def _ordenados(filhos: dict) -> list:
+    return sorted(filhos.values(), key=lambda n: chave_de_ordem(n.texto))
+
+
+def _com_subentradas(no: "_No", nivel: int) -> Linha:
+    """A linha do no' com as subentradas dentro dela (`\\r`)."""
+    return Linha(nivel, no.texto, tuple(no.paginas), "; ".join(no.consultes),
+                 tuple(_com_subentradas(f, nivel + 1) for f in _ordenados(no.filhos)))
+
+
 def _achatar(filhos: dict, nivel: int, saida: list, opcoes: Opcoes, ultimo: list) -> None:
-    for no in sorted(filhos.values(), key=lambda n: chave_de_ordem(n.texto)):
+    for no in _ordenados(filhos):
+        if nivel == 1 and not opcoes.aceita(no.texto):
+            continue
         if nivel == 1 and opcoes.cabecalho:
             letra = letra_do_grupo(no.texto)
             if letra != ultimo[0]:
                 saida.append(Linha(0, letra))
                 ultimo[0] = letra
+        if opcoes.em_linha:
+            saida.append(_com_subentradas(no, nivel))
+            continue
         saida.append(Linha(nivel, no.texto, tuple(no.paginas), "; ".join(no.consultes)))
         _achatar(no.filhos, nivel + 1, saida, opcoes, ultimo)
 
 
 def montar_linhas(marcas: list[Marca], opcoes: Opcoes) -> list[Linha]:
     """As linhas do indice: as entradas juntas (pela caixa), com as paginas na ordem do documento
-    (sem repetir), em ordem alfabetica, com o cabecalho de cada grupo se pedido. O XE de outro tipo
-    (`\\f`) fica de fora."""
+    (sem repetir), em ordem alfabetica, com o cabecalho de cada grupo se pedido. So' o XE do tipo do
+    indice (`\\f`; sem ele, o XE sem tipo) entra; `\\p` limita pelas letras; com `\\r` as subentradas
+    vao dentro da linha da entrada."""
     raiz: dict = {}
+    tipo = opcoes.tipo.casefold()
     for m in marcas[:MARCAS_MAXIMAS]:
-        if m.xe.tipo:
+        if m.xe.tipo.casefold() != tipo:
             continue
         filhos = raiz
         no = None
@@ -331,7 +403,7 @@ def montar_linhas(marcas: list[Marca], opcoes: Opcoes) -> list[Linha]:
             if m.xe.consulte not in no.consultes:
                 no.consultes.append(m.xe.consulte)
             continue
-        texto = _texto_da_pagina(m)
+        texto = _texto_da_pagina(m, opcoes.sep_trecho)
         for i, p in enumerate(no.paginas):
             if p.texto == texto:
                 no.paginas[i] = Pagina(texto, p.negrito or m.xe.negrito,
@@ -344,28 +416,43 @@ def montar_linhas(marcas: list[Marca], opcoes: Opcoes) -> list[Linha]:
     return saida
 
 
-def quantas_entradas(linhas: list[Linha]) -> int:
-    return sum(1 for x in linhas if x.nivel > 0)
+def quantas_entradas(linhas) -> int:
+    """As entradas (os cabecalhos de grupo nao contam; as subentradas em linha, sim)."""
+    return sum(1 + quantas_entradas(x.subs) for x in linhas if x.nivel > 0)
 
 
 # -- os paragrafos --------------------------------------------------------------------------------
 
-def paragrafo_da_linha(linha: Linha, estilos: dict, estilo_cabecalho: str | None) -> Paragrafo:
-    """O paragrafo de uma linha (sem a marca do inicio do indice)."""
-    if linha.nivel == 0:
-        return Paragrafo(runs=[Run(texto=linha.texto)], estilo=estilo_cabecalho)
+def _runs_da_linha(linha: Linha, o: Opcoes) -> list[Run]:
+    """O texto da linha: a entrada, os separadores, as paginas e (`\\r`) as subentradas."""
     runs = [Run(texto=linha.texto)]
     if linha.paginas:
-        runs.append(Run(texto=SEPARADOR))
+        if o.sep_entrada:
+            runs.append(Run(texto=o.sep_entrada))
         for i, p in enumerate(linha.paginas):
-            if i:
-                runs.append(Run(texto=SEPARADOR))
+            if i and o.sep_paginas:
+                runs.append(Run(texto=o.sep_paginas))
             runs.append(Run(texto=p.texto, negrito=True if p.negrito else None,
                             italico=True if p.italico else None))
     if linha.consulte:
-        runs.append(Run(texto=SEPARADOR))
+        if o.sep_consulte:
+            runs.append(Run(texto=o.sep_consulte))
         runs.append(Run(texto=linha.consulte))
-    return Paragrafo(runs=runs, estilo=estilos.get(linha.nivel))
+    if linha.subs:
+        runs.append(Run(texto=SEPARADOR_EM_LINHA))
+        for i, sub in enumerate(linha.subs):
+            if i:
+                runs.append(Run(texto=SEPARADOR_ENTRE_SUBENTRADAS))
+            runs += _runs_da_linha(sub, o)
+    return runs
+
+
+def paragrafo_da_linha(linha: Linha, estilos: dict, estilo_cabecalho: str | None,
+                       opcoes: Opcoes | None = None) -> Paragrafo:
+    """O paragrafo de uma linha (sem a marca do inicio do indice)."""
+    if linha.nivel == 0:
+        return Paragrafo(runs=[Run(texto=linha.texto)], estilo=estilo_cabecalho)
+    return Paragrafo(runs=_runs_da_linha(linha, opcoes or Opcoes()), estilo=estilos.get(linha.nivel))
 
 
 def niveis_usados(linhas: list[Linha]) -> list[int]:
@@ -373,12 +460,14 @@ def niveis_usados(linhas: list[Linha]) -> list[int]:
 
 
 def paragrafos_do_indice(linhas: list[Linha], estilos: dict, estilo_cabecalho: str | None,
-                         estilo_vazio: str | None = None) -> list[Paragrafo]:
+                         estilo_vazio: str | None = None,
+                         opcoes: Opcoes | None = None) -> list[Paragrafo]:
     """Os paragrafos das linhas. `estilos`: nivel -> id do estilo "index N". Sem entrada nenhuma,
     um paragrafo com o aviso."""
     if not linhas:
         return [Paragrafo(runs=[Run(texto=SEM_ENTRADAS, negrito=True)], estilo=estilo_vazio)]
-    return [paragrafo_da_linha(x, estilos, estilo_cabecalho) for x in linhas[:LINHAS_MAXIMAS]]
+    return [paragrafo_da_linha(x, estilos, estilo_cabecalho, opcoes)
+            for x in linhas[:LINHAS_MAXIMAS]]
 
 
 def marca_de_inicio(instrucao: str) -> MarcaCampo:

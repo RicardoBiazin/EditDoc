@@ -198,6 +198,7 @@ class JanelaPrincipal(QMainWindow):
                                      "indice_ilustracoes": self.inserir_indice_ilustracoes,
                                      "referencia_cruzada": self.referencia_cruzada,
                                      "entrada_indice": self.marcar_entrada_indice,
+                                     "entrada_sumario": self.marcar_entrada_sumario,
                                      "indice": self.inserir_indice,
                                      # Mala direta: o controle e' criado logo abaixo.
                                      "mala_fonte": lambda: self.mala_direta.selecionar_fonte(),
@@ -816,8 +817,36 @@ class JanelaPrincipal(QMainWindow):
         if escolha is None:
             self.painel.setFocus()
             return False
-        feito = ed_indice.marcar(self.painel, escolha["principal"], escolha["sub"],
-                                 escolha["negrito"], escolha["italico"], escolha["consulte"])
+        if escolha.get("tudo"):
+            feito = ed_indice.marcar_tudo(
+                self.painel, escolha.get("procurar", ""), escolha["principal"], escolha["sub"],
+                escolha["negrito"], escolha["italico"], escolha["consulte"],
+                escolha.get("tipo", ""), escolha.get("sem_caixa", False),
+                escolha.get("sem_acento", False), escolha.get("palavra", False)) > 0
+        else:
+            feito = ed_indice.marcar(self.painel, escolha["principal"], escolha["sub"],
+                                     escolha["negrito"], escolha["italico"], escolha["consulte"],
+                                     escolha.get("tipo", ""))
+        self.painel.setFocus()
+        return feito
+
+    # -- entrada de sumario (campos2) ------------------------------------------
+
+    def _pedir_entrada_sumario(self, texto: str) -> dict | None:
+        """O dialogo de Marcar Entrada de Sumario. Os testes trocam este metodo."""
+        from editdoc.interface import dialogo_campos
+        return dialogo_campos.pedir_entrada_sumario(self, texto)
+
+    def marcar_entrada_sumario(self) -> bool:
+        """Referencias > Sumario > Marcar entrada de sumario: a selecao vira o texto sugerido."""
+        from editdoc.edicao import indice as ed_indice
+        from editdoc.edicao import sumario as ed_sumario
+        escolha = self._pedir_entrada_sumario(ed_indice.texto_selecionado(self.painel))
+        if escolha is None:
+            self.painel.setFocus()
+            return False
+        feito = ed_sumario.marcar_entrada(self.painel, escolha["texto"], escolha["nivel"],
+                                          escolha.get("tipo", ""), escolha.get("sem_pagina", False))
         self.painel.setFocus()
         return feito
 
@@ -828,7 +857,8 @@ class JanelaPrincipal(QMainWindow):
         if escolha is None:
             self.painel.setFocus()
             return False
-        feito = ed_indice.inserir(self.painel, escolha["cabecalho"])
+        feito = ed_indice.inserir(self.painel, escolha["cabecalho"], escolha.get("tipo", ""),
+                                  escolha.get("em_linha", False))
         self.painel.setFocus()
         return feito
 

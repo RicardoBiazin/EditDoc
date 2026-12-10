@@ -13,9 +13,11 @@ EditDoc o nivel do estilo e o direto sao a mesma coisa), `\\h` (hiperlinks) e `\
 pagina; com intervalo, so' nos niveis dele). Sem `\\o` nem `\\u` o Word usa os titulos 1 a 9.
 0.1.37: `\\t "Estilo;nivel;..."` (estilos proprios), `\\b marcador` (so' o trecho do marcador) e
 `\\c "Rotulo"` (o indice de ilustracoes: os paragrafos com um campo SEQ do rotulo, no estilo
-"table of figures"). `\\f` e `\\l` (entradas TC) e `\\a` (indice sem rotulo e numero) nao: o campo
-com essas opcoes continua preservado, mas o EditDoc nao o reconstroi (`reconstruivel` devolve o
-motivo).
+"table of figures").
+campos2: `\\f "T"` e `\\l "a-b"` (as entradas TC: `TC "Texto" \\f T \\l 2 \\n`, marcadas por
+Marcar entrada de sumario) e `\\a "Rotulo"` (indice de ilustracoes sem o rotulo e o numero: so' o
+texto depois do SEQ). `\\s`, `\\d` e `\\p` (numero de sequencia junto da pagina) nao: o campo com essas
+opcoes continua preservado, mas o EditDoc nao o reconstroi (`reconstruivel` devolve o motivo).
 """
 
 from __future__ import annotations
@@ -40,13 +42,18 @@ PREFIXO_MARCADOR = "_Toc"
 LINHAS_MAXIMAS = 5000
 #: Mais caracteres numa linha do que isso: o texto e' cortado, como o Word faz (255).
 TEXTO_MAXIMO = 255
+#: O tipo da entrada TC sem `\f` e o do `TOC \f` sem identificador.
+TIPO_PADRAO_TC = "C"
 #: Tabulacao a esquerda depois do numero do titulo ("1.2" + tab): 440 twips por nivel, como o Word.
 TAB_NUMERO_TW = 440
 
 _NIVEIS = re.compile(r'\\o\s*"?\s*(\d)\s*-\s*(\d)\s*"?')
 _SEM_NUMERO = re.compile(r'\\n(?:\s*"?\s*(\d)\s*-\s*(\d)\s*"?)?')
-_NAO_ENTENDIDAS = re.compile(r"\\([fla])(?![a-z])", re.IGNORECASE)
+_NAO_ENTENDIDAS = re.compile(r"\\([sdp])(?![a-z])", re.IGNORECASE)
 _ROTULO = re.compile(r'\\c\s*(?:"([^"]+)"|([^\s\\"]+))')
+_SEM_ROTULO = re.compile(r'\\a\s*(?:"([^"]+)"|([^\s\\"]+))')
+_TIPO_TC = re.compile(r'\\f(?![a-z])(?:\s*(?:"([^"\\]*)"|([^\s\\"]+)))?')
+_NIVEIS_TC = re.compile(r'\\l(?![a-z])\s*"?\s*(\d)(?:\s*-\s*(\d))?\s*"?')
 _ESTILOS = re.compile(r'\\t\s*"([^"]*)"')
 _MARCADOR = re.compile(r'\\b\s*(?:"([^"]+)"|([^\s\\"]+))')
 _PAGEREF = re.compile(r"^\s*PAGEREF\s+(\"[^\"]+\"|\S+)", re.IGNORECASE)
@@ -67,6 +74,13 @@ class Opcoes:
     rotulo: str | None = None
     #: \b: o marcador que limita o sumario a um trecho; None = o documento todo.
     marcador: str | None = None
+    #: \f e \l: entram as entradas TC do tipo `tc_tipo` (sem \f no TC e no TOC, o tipo "C") nos
+    #: niveis `tc_niveis`.
+    tc: bool = False
+    tc_tipo: str = TIPO_PADRAO_TC
+    tc_niveis: tuple = (1, 9)
+    #: \a: o indice de ilustracoes sem o rotulo e o numero (so' o texto depois do SEQ).
+    sem_rotulo: bool = False
 
     def inclui(self, nivel: int) -> bool:
         return self.titulos and self.primeiro <= nivel <= self.ultimo
@@ -81,6 +95,122 @@ class Opcoes:
     def com_numero(self, nivel: int) -> bool:
         return nivel not in self.sem_numero
 
+    def inclui_tc(self, tc: "Tc") -> bool:
+        """A entrada TC entra neste sumario: o sumario pede TC (\\f ou \\l), o tipo e' o dele e o
+        nivel esta' no intervalo do \\l."""
+        return (self.tc and tc.tipo.casefold() == self.tc_tipo.casefold()
+                and self.tc_niveis[0] <= tc.nivel <= self.tc_niveis[1])
+
+
+@dataclass(frozen=True)
+class Tc:
+    """O que um campo TC (entrada de sumario) pede: o texto, o tipo (`\\f`, "C" sem ele), o nivel
+    (`\\l`, 1 a 9, 1 sem ele) e `\\n` (a entrada sem numero de pagina)."""
+    texto: str
+    tipo: str = TIPO_PADRAO_TC
+    nivel: int = 1
+    sem_pagina: bool = False
+
+
+def eh_tc(campo: Campo | None) -> bool:
+    return campo is not None and campo.tipo() == "TC"
+
+
+def limpar_texto_tc(texto: str) -> str:
+    """O texto da entrada como o TC o guarda: uma linha, sem espacos repetidos, ate' 255."""
+    limpo = texto.replace("\ufffc", "").replace("\u2028", " ").replace("\u2029", " ")
+    return " ".join(limpo.replace("\t", " ").split())[:TEXTO_MAXIMO]
+
+
+def _pedacos_tc(instrucao: str) -> list[tuple[str, str]]:
+    """("texto", ...) e ("opcao", letra) do `TC "Texto" \\f C \\l 2 \\n`; barra e aspas escapadas
+    (`\\"`, `\\\\`) viram o caractere."""
+    s, n, i = instrucao, len(instrucao), 0
+    saida: list[tuple[str, str]] = []
+    while i < n:
+        c = s[i]
+        if c.isspace():
+            i += 1
+        elif c == "\\" and i + 1 < n:
+            if s[i + 1].isalpha():
+                saida.append(("opcao", s[i + 1].lower()))
+            i += 2
+        elif c == '"':
+            j, buf = i + 1, []
+            while j < n and s[j] != '"':
+                if s[j] == "\\" and j + 1 < n:
+                    buf.append(s[j + 1])
+                    j += 2
+                else:
+                    buf.append(s[j])
+                    j += 1
+            saida.append(("texto", "".join(buf)))
+            i = j + 1
+        else:
+            j = i
+            while j < n and not s[j].isspace():
+                j += 1
+            saida.append(("texto", s[i:j]))
+            i = j
+    return saida
+
+
+def ler_tc(instrucao: str) -> Tc | None:
+    """A entrada do `TC ...`, ou None se nao e' TC ou nao tem texto."""
+    partes = _pedacos_tc(instrucao)
+    if not partes or partes[0][0] != "texto" or partes[0][1].upper() != "TC":
+        return None
+    texto: str | None = None
+    tipo, nivel, sem_pagina = TIPO_PADRAO_TC, 1, False
+    k = 1
+    while k < len(partes):
+        especie, valor = partes[k]
+        k += 1
+        if especie == "texto":
+            if texto is None:
+                texto = valor
+            continue
+        arg = None
+        if valor in ("f", "l") and k < len(partes) and partes[k][0] == "texto":
+            arg = partes[k][1].strip()
+            k += 1
+        if valor == "n":
+            sem_pagina = True
+        elif valor == "f" and arg:
+            tipo = arg
+        elif valor == "l" and arg:
+            m = re.match(r"(\d)", arg)
+            if m and 1 <= int(m.group(1)) <= 9:
+                nivel = int(m.group(1))
+    texto = limpar_texto_tc(texto or "")
+    if not texto:
+        return None
+    return Tc(texto, tipo, nivel, sem_pagina)
+
+
+def _escapar_tc(texto: str) -> str:
+    return texto.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def instrucao_tc(texto: str, nivel: int = 1, tipo: str = "", sem_pagina: bool = False) -> str:
+    """O codigo do TC: ` TC "Texto" \\f C \\l "2" \\n `. O tipo "C" (o padrao) e o nivel 1 nao sao
+    escritos."""
+    saida = f' TC "{_escapar_tc(limpar_texto_tc(texto))}"'
+    tipo = "".join(tipo.split())[:1] if tipo else ""
+    if tipo and tipo.casefold() != TIPO_PADRAO_TC.casefold():
+        saida += f" \\f {tipo}"
+    nivel = min(9, max(1, int(nivel)))
+    if nivel != 1:
+        saida += f' \\l "{nivel}"'
+    if sem_pagina:
+        saida += " \\n"
+    return saida + " "
+
+
+def campo_tc_entrada(instrucao: str) -> Campo:
+    """O campo TC: sem resultado (o Word nao grava o separate)."""
+    return Campo(codigo=(instrucao,), sem_resultado=True)
+
 
 def eh_sumario(campo: Campo | None) -> bool:
     return campo is not None and campo.tipo() == "TOC"
@@ -88,7 +218,8 @@ def eh_sumario(campo: Campo | None) -> bool:
 
 def eh_indice_de_figuras(campo: Campo | None) -> bool:
     """TOC com \\c: o indice de ilustracoes (ou de tabelas, de equacoes...)."""
-    return eh_sumario(campo) and _ROTULO.search(campo.instrucao()) is not None
+    return eh_sumario(campo) and (_ROTULO.search(campo.instrucao()) is not None
+                                  or _SEM_ROTULO.search(campo.instrucao()) is not None)
 
 
 def _lista_de_estilos(texto: str) -> tuple:
@@ -123,11 +254,27 @@ def opcoes_da_instrucao(instrucao: str) -> Opcoes:
     estilos = _lista_de_estilos(e.group(1)) if e else ()
     r = _ROTULO.search(instrucao)
     rotulo = (r.group(1) or r.group(2)) if r else None
+    ra = _SEM_ROTULO.search(instrucao)
+    if rotulo is None and ra:
+        rotulo = ra.group(1) or ra.group(2)
     b = _MARCADOR.search(instrucao)
     marcador = (b.group(1) or b.group(2)) if b else None
+    tc_f = _TIPO_TC.search(instrucao)
+    tc_l = _NIVEIS_TC.search(instrucao)
+    tc_tipo = TIPO_PADRAO_TC
+    if tc_f is not None:
+        tc_tipo = (tc_f.group(1) or tc_f.group(2) or "").strip() or TIPO_PADRAO_TC
+    tc_niveis = (1, 9)
+    if tc_l is not None:
+        a = int(tc_l.group(1))
+        z = int(tc_l.group(2)) if tc_l.group(2) else a
+        if 1 <= a <= z <= 9:
+            tc_niveis = (a, z)
+    tc = tc_f is not None or tc_l is not None
     pede_titulos = m is not None or re.search(r"\\u(?![a-z])", instrucao) is not None
-    titulos = pede_titulos or not (e or r)
-    return Opcoes(primeiro, ultimo, links, sem, titulos, estilos, rotulo, marcador)
+    titulos = pede_titulos or not (e or r or ra or tc)
+    return Opcoes(primeiro, ultimo, links, sem, titulos, estilos, rotulo, marcador,
+                  tc, tc_tipo, tc_niveis, ra is not None and r is None)
 
 
 def reconstruivel(instrucao: str) -> str:
@@ -136,11 +283,8 @@ def reconstruivel(instrucao: str) -> str:
     if m is None:
         return ""
     opcao = m.group(1).lower()
-    if opcao == "a":
-        return ("Este índice de ilustrações usa a opção \\a (sem rótulo e número), que o EditDoc "
-                "não reconstrói. Use \"Atualizar só os números de página\".")
-    return (f"Este sumário usa a opção \\{opcao} (entradas TC), que o EditDoc não reconstrói. "
-            "Use \"Atualizar só os números de página\".")
+    return (f"Este sumário usa a opção \\{opcao} (número de sequência junto da página), que o "
+            "EditDoc não reconstrói. Use \"Atualizar só os números de página\".")
 
 
 def marcador_do_pageref(instrucao: str) -> str | None:
@@ -181,6 +325,7 @@ class Entrada:
     marcador: str
     pagina: str = ""
     numero: str = ""
+    sem_pagina: bool = False  # TC \n: a entrada sem numero de pagina
 
 
 def campo_pageref(marcador: str) -> Campo:
@@ -211,7 +356,7 @@ def paragrafo_da_entrada(entrada: Entrada, estilo: str | None, extras, opcoes: O
     if entrada.numero:
         runs += [Run(texto=entrada.numero, link=link), Run(texto="\t", link=link)]
     runs.append(Run(texto=entrada.texto or " ", link=link))
-    com_pagina = opcoes.com_numero(entrada.nivel)
+    com_pagina = opcoes.com_numero(entrada.nivel) and not entrada.sem_pagina
     if com_pagina:
         runs += [Run(texto="\t", link=link),
                  Run(marca=MarcaCampo("inicio", campo_pageref(entrada.marcador)), link=link),
