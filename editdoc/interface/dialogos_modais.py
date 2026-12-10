@@ -20,8 +20,10 @@ from editdoc.modelo.pagina import CORPO_MINIMO_TW, TWIPS_POR_CM, Pagina
 
 FILTRO_DOCX = "Documento Word (*.docx)"
 FILTRO_ODT = "Documento OpenDocument (*.odt)"
+FILTRO_RTF = "Rich Text Format (*.rtf)"
 #: Abrir aceita os dois formatos (0.1.42); o primeiro filtro mostra os dois juntos.
-FILTRO_ABRIR = "Documentos (*.docx *.odt);;" + FILTRO_DOCX + ";;" + FILTRO_ODT
+FILTRO_ABRIR = ("Documentos (*.docx *.odt *.rtf);;" + FILTRO_DOCX + ";;" + FILTRO_ODT + ";;"
+                + FILTRO_RTF)
 EXTENSAO = ".docx"
 FILTRO_IMAGEM = "Imagens (*.png *.jpg *.jpeg *.gif *.bmp)"
 #: Maior lado de imagem no dialogo de tamanho, em cm (o maior papel tem 176 cm).
@@ -488,6 +490,12 @@ def pedir_salvar_odt(pai: QWidget | None, sugestao: str) -> str | None:
     caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar OpenDocument", sugestao,
                                                    FILTRO_ODT)
     return _com_extensao(caminho, ".odt") if caminho else None
+
+
+def pedir_salvar_rtf(pai: QWidget | None, sugestao: str) -> str | None:
+    caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar Rich Text Format", sugestao,
+                                                   FILTRO_RTF)
+    return _com_extensao(caminho, ".rtf") if caminho else None
 
 
 def escolher_pasta(pai: QWidget | None, atual: str = "") -> str | None:

@@ -23,7 +23,7 @@ from __future__ import annotations
 LEITURA = frozenset({
     # arquivo: abrir outros, salvar, copia, exportar, imprimir, informacoes
     "novo", "abrir", "salvar", "salvar_como", "fechar", "imprimir", "visualizar_impressao",
-    "exportar_pdf", "exportar_odt", "exportar_html", "exportar_md", "exportar_txt", "objetos_preservados", "opcoes", "recuperar",
+    "exportar_pdf", "exportar_odt", "exportar_rtf", "exportar_html", "exportar_md", "exportar_txt", "objetos_preservados", "opcoes", "recuperar",
     "novo_de_modelo", "salvar_como_modelo", "informacoes", "marcar_como_final",
     # ler e procurar
     "copiar", "selecionar_tudo", "localizar", "ir_para", "contar_palavras",
