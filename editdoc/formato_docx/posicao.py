@@ -36,6 +36,7 @@ from lxml import etree
 
 from editdoc.formato_docx import flutuantes as fx
 from editdoc.formato_docx import opacos
+from editdoc.formato_docx import texto_alternativo
 from editdoc.formato_docx.nomes import (A_NS, MC_NS, PIC_NS, R_NS, RT_IMAGEM, V_NS, W,
                                         WP14_NS, WP_NS, WPG_NS, WPS_NS, q)
 from editdoc.modelo import flutuantes as mf
@@ -538,6 +539,10 @@ def objeto_de_imagem(imagem: Imagem) -> ObjetoOpaco:
     doc_pr = etree.SubElement(inline, _WP % "docPr", id="1", name="Imagem 1")
     if imagem.descricao:
         doc_pr.set("descr", imagem.descricao)
+    elif imagem.decorativa:
+        doc_pr.set("descr", "")
+    if imagem.decorativa:
+        texto_alternativo.marcar_decorativa(doc_pr, True)
     quadro = etree.SubElement(inline, _WP % "cNvGraphicFramePr")
     etree.SubElement(quadro, _A % "graphicFrameLocks", noChangeAspect="1")
     grafico = etree.SubElement(inline, _A % "graphic")
@@ -627,7 +632,7 @@ def imagem_de_objeto(obj: ObjetoOpaco) -> Imagem:
     doc_pr = quadro.find(_WP % "docPr") if quadro is not None else None
     return Imagem(dados=parte.dados, formato=formato, largura_emu=cx, altura_emu=cy,
                   descricao=(doc_pr.get("descr") or "") if doc_pr is not None else "",
-                  recorte=recorte)
+                  recorte=recorte, decorativa=texto_alternativo.decorativa_de(doc_pr))
 
 
 def vira_imagem_na_linha(obj: ObjetoOpaco) -> bool:

@@ -25,7 +25,8 @@ import hashlib
 import itertools
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSize, Qt, QUrl
-from PySide6.QtGui import QColor, QImage, QImageReader, QPainter, QPen, QTextDocument, QTextImageFormat
+from PySide6.QtGui import (QColor, QImage, QImageReader, QPainter, QPen, QTextDocument,
+                           QTextFormat, QTextImageFormat)
 
 from editdoc.modelo import imagem as mod_imagem
 
@@ -35,6 +36,8 @@ LADO_PREVIA_PX = 1800
 
 #: nome do recurso -> (bytes originais, formato)
 _REGISTRO: dict[str, tuple[bytes, str]] = {}
+#: Imagem marcada como decorativa (0.1.45): sem texto alternativo de proposito.
+PROP_DECORATIVA = QTextFormat.Property.UserProperty.value + 701
 
 
 def nome_de(dados: bytes, formato: str) -> str:
@@ -140,14 +143,21 @@ def adicionar_recurso(doc: QTextDocument, nome: str) -> bool:
 
 
 def formato_de_imagem(nome: str, largura_px: float, altura_px: float,
-                      descricao: str = "") -> QTextImageFormat:
+                      descricao: str = "", decorativa: bool = False) -> QTextImageFormat:
     fmt = QTextImageFormat()
     fmt.setName(nome)
     fmt.setWidth(float(largura_px))
     fmt.setHeight(float(altura_px))
     if descricao:
         fmt.setToolTip(descricao)
+    if decorativa:
+        fmt.setProperty(PROP_DECORATIVA, True)
     return fmt
+
+
+def decorativa(fmt: QTextFormat) -> bool:
+    """A imagem do formato foi marcada como decorativa?"""
+    return fmt.property(PROP_DECORATIVA) is True
 
 
 def png_de(img: QImage) -> bytes:

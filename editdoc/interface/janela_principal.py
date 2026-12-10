@@ -231,6 +231,7 @@ class JanelaPrincipal(QMainWindow):
                                      "regua": self._alternar_regua,
                                      "ir_para": self._ir_para,
                                      "contar_palavras": self._contar_palavras,
+                                     "estrutura": self._mostrar_estrutura,
                                  }, ao_revisao={
                                      "novo": self.novo_comentario,
                                      "responder": self.responder_comentario,
@@ -244,6 +245,11 @@ class JanelaPrincipal(QMainWindow):
                                      # Comparar documentos (0.1.43): o Comparador e' criado
                                      # logo depois da mala direta.
                                      "comparar": lambda: self.comparador.comparar(),
+                                     # Acessibilidade do documento (0.1.45): criada logo depois
+                                     # do comparador.
+                                     "acessibilidade": lambda: self.acessibilidade_doc.abrir(),
+                                     "texto_alternativo":
+                                         lambda: self.acessibilidade_doc.texto_alternativo(),
                                      # Controle de alteracoes (0.1.13): o ControleDeRevisoes,
                                      # criado depois do painel lateral.
                                      **{g: (lambda *a, g=g: self.revisoes.ganchos()[g](*a))
@@ -258,6 +264,8 @@ class JanelaPrincipal(QMainWindow):
         self.mala_direta = MalaDireta(self)
         from editdoc.interface.comparar_janela import Comparador
         self.comparador = Comparador(self)
+        from editdoc.interface.acessibilidade_janela import AcessibilidadeDoDocumento
+        self.acessibilidade_doc = AcessibilidadeDoDocumento(self)
         from editdoc.interface.pagina_visual_janela import PaginaVisual
         self.pagina_visual = PaginaVisual(self)
         self.botao_arquivo = BotaoArquivo(self.comandos, self._recentes, self._abrir_recente)
@@ -325,7 +333,7 @@ class JanelaPrincipal(QMainWindow):
         self.painel.registrar_atalhos(self.comandos.todas())
         self.painel.registrar_menu_contexto([self.comandos.acao(i) for i in (
             *TABELA_NO_MENU, "tamanho_imagem", "inserir_link", *LINK, *LISTA_NUMERADA, *LISTA_EDITAVEL,
-            "novo_comentario", *COMENTARIO, *REVISAO)])
+            "novo_comentario", *COMENTARIO, *REVISAO, "texto_alternativo")])
         self.painel.registrar_menu_objeto([self.comandos.acao(i) for i in QUEBRA_DAS_ACOES],
                                           self.comandos.acao("posicao_tamanho"))
         self.painel.mensagem.connect(lambda texto: self.statusBar().showMessage(texto, 6000))
@@ -695,6 +703,14 @@ class JanelaPrincipal(QMainWindow):
     def _alternar_painel_estilos(self) -> None:
         self.dock_estilos.setVisible(self.dock_estilos.isHidden())
         self._sintonizar()
+
+    def _mostrar_estrutura(self) -> None:
+        """Exibir > Estrutura de tópicos (0.1.45): o painel de navegacao, com os botoes de
+        recolher, expandir, promover, rebaixar e mover, e o foco na lista de titulos."""
+        if self.dock_navegacao.isHidden():
+            self.dock_navegacao.show()
+        self.navegacao.atualizar()
+        self.navegacao.focar_estrutura()
 
     def _alternar_navegacao(self) -> None:
         self.dock_navegacao.setVisible(self.dock_navegacao.isHidden())

@@ -30,6 +30,7 @@ LEITURA = frozenset({
     # exibir
     "ampliar", "reduzir", "zoom_100", "zoom_pagina", "zoom_varias", "zoom_largura",
     "mostrar_regua", "painel_navegacao", "painel_estilos", "marcas_formatacao",
+    "estrutura_topicos", "verificar_acessibilidade",
     # revisao: so' ver e navegar
     "mostrar_comentarios", "comentario_anterior", "comentario_proximo", "modo_simples",
     "modo_todas", "modo_sem", "modo_original", "imprimir_marcacoes", "revisao_anterior",

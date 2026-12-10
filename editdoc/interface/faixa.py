@@ -83,6 +83,8 @@ ROTULOS = {
     "rejeitar_revisao": "Rejeitar", "revisao_anterior": "Anterior", "revisao_proxima": "Próxima",
     "painel_revisoes": "Painel de revisões", "ortografia": "Ortografia",
     "comparar_documentos": "Comparar",
+    "verificar_acessibilidade": "Verificar acessibilidade", "texto_alternativo": "Texto alternativo",
+    "estrutura_topicos": "Estrutura de tópicos",
     "inserir_nota_rodape": "Nota de Rodapé", "inserir_nota_fim": "Nota de Fim",
     "proxima_nota": "Próxima", "nota_anterior": "Anterior", "opcoes_notas": "Opções",
     "atualizar_sumario": "Atualizar Sumário",
@@ -180,7 +182,7 @@ def _botao_colar(comandos: Comandos) -> BotaoAcao:
 
 
 #: Nome falado do botao de menu cujo rotulo e' abreviado.
-_NOMES_DE_MENU = {"Transf.": "Área de transferência"}
+_NOMES_DE_MENU = {"Transf.": "Área de transferência", "Acessib.": "Acessibilidade"}
 
 
 def _menu(texto: str, acoes: list[QAction]) -> QToolButton:
@@ -761,8 +763,13 @@ class Faixa(QFrame):
             _menu("Texto", [c.acao("ortografia"), c.acao("contar_palavras")]))
         # Recolhe primeiro o grupo Controle, depois Alteracoes, depois Comentarios e, por
         # ultimo, a Revisao de texto.
-        linha = LinhaDeGrupos([texto, comentarios, controle, alteracoes, comparar],
-                              [comparar, controle, alteracoes, comentarios, texto])
+        # Acessibilidade (0.1.45): verificar e o texto alternativo, depois de Comparar.
+        acessibilidade = GrupoFaixa(
+            "Acessibilidade", _duas_linhas([_botao(c, "verificar_acessibilidade")],
+                                           [_botao(c, "texto_alternativo")]),
+            _menu("Acessib.", [c.acao("verificar_acessibilidade"), c.acao("texto_alternativo")]))
+        linha = LinhaDeGrupos([texto, comentarios, controle, alteracoes, comparar, acessibilidade],
+                              [acessibilidade, comparar, controle, alteracoes, comentarios, texto])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha
@@ -818,7 +825,10 @@ class Faixa(QFrame):
                 [_botao(c, "zoom_varias"), _botao(c, "zoom_largura"), _botao(c, "reduzir")]),
             _menu("Zoom", [c.acao(i) for i in ("zoom_100", "zoom_pagina", "zoom_varias",
                                                "zoom_largura", "ampliar", "reduzir")]))
-        linha = LinhaDeGrupos([mostrar, zoom], [zoom, mostrar])
+        estrutura = GrupoFaixa(
+            "Estrutura", _duas_linhas([_botao(c, "estrutura_topicos")], []),
+            _menu("Estrutura", [c.acao("estrutura_topicos")]))
+        linha = LinhaDeGrupos([mostrar, estrutura, zoom], [zoom, estrutura, mostrar])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha
