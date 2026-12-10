@@ -182,8 +182,36 @@ def testar_custo_da_atualizacao() -> None:
     janela.close()
 
 
+def testar_alinhamento_dos_botoes() -> None:
+    secao("alinhamento: botoes das duas linhas na mesma coluna, separador entre grupos (0.1.46)")
+    from editdoc.interface.faixa import GrupoFaixa
+    janela = _janela()
+    janela.resize(1700, 700)
+    drenar_eventos()
+    faixa = janela.faixa
+    faixa.abrir_aba("Inserir")
+    drenar_eventos()
+    grupos = {g.titulo(): g for g in faixa.findChildren(GrupoFaixa)}
+    tabelas = grupos["Tabelas"]
+    botoes = {b.text(): b for b in tabelas.findChildren(QToolButton) if b.isVisibleTo(faixa)}
+    de_cima, de_baixo = botoes["Tabela ▾"], botoes["Linhas e colunas ▾"]
+    checa_igual(de_cima.width(), de_baixo.width(), "Tabela e Linhas e colunas: mesma largura")
+    checa_igual(de_cima.mapTo(faixa, QPoint(0, 0)).x(), de_baixo.mapTo(faixa, QPoint(0, 0)).x(),
+                "Tabela e Linhas e colunas: mesma margem esquerda")
+    checa(de_cima.height() >= 26 and de_baixo.height() >= 26, "altura minima do botao: 26 px")
+    checa(de_cima.width() >= de_cima.fontMetrics().horizontalAdvance(de_cima.text()) + 10,
+          "o rotulo nao fica colado na borda do botao")
+    checa(botoes["Tabela ▾"].styleSheet().find("menu-indicator") >= 0,
+          "o botao de menu nao desenha uma setinha a mais")
+    ordem = [g for g in faixa.findChildren(GrupoFaixa) if g.isVisibleTo(faixa)
+             and g.parent() is tabelas.parent()]
+    checa(sum(1 for g in ordem if g._separador) == len(ordem) - 1,
+          "todos os grupos da aba tem separador, menos o ultimo")
+
+
 def main() -> int:
     testar_planejamento()
+    testar_alinhamento_dos_botoes()
     testar_recolhimento()
     testar_estado_acompanha_cursor()
     testar_custo_da_atualizacao()

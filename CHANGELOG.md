@@ -1,3 +1,18 @@
+## 0.1.46 - 2026-12-10
+
+Faixa de opções mais arrumada: os botões não ficam mais colados nem desalinhados.
+
+- **Colunas alinhadas**: nos grupos de duas linhas (Tabelas, Cabeçalho e Rodapé, Formas, Texto e
+  Símbolos, Referências...), o botão de cima e o de baixo da mesma coluna têm a mesma largura e o texto
+  fica centralizado; antes cada um tinha a largura do próprio texto, encostado à esquerda.
+- **Respiro**: o botão com rótulo ganha folga lateral e altura mínima de 26 px; o espaço entre os
+  botões e entre os grupos aumentou um pouco; uma linha fina separa um grupo do seguinte.
+- **Setinha dupla**: o botão de menu mostrava o "▾" do rótulo e a setinha do estilo, solta no canto
+  quando o botão ficou mais largo; ficou só a do rótulo (também no botão Arquivo).
+- O grupo Fonte da Página Inicial continua compacto, como antes (ele nunca recolhe).
+- Prova: `tests/teste_faixa.py` (de 24 para 30 verificações: colunas de mesma largura e mesma margem,
+  altura mínima, folga do rótulo, separadores). Nenhuma mudança no arquivo `.docx`.
+
 ## 0.1.45 - 2026-12-10
 
 Três frentes, desenvolvidas em paralelo (`rtf`, `campos2`, `formas`) e reunidas aqui.

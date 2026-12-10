@@ -229,6 +229,8 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **Faixa de opções** (0.1.46): botões das duas linhas alinhados na mesma coluna, mais respiro entre eles e
+  separador entre os grupos.
 - **RTF** (0.1.45): Arquivo > Exportar > Rich Text Format (.rtf) e Arquivo > Abrir aceita `.rtf` (convertido e
   sem nome: Salvar grava um `.docx` novo).
 - **Formas e caixa de texto** (0.1.45): Inserir > Formas (retângulo, elipse, setas, estrela, chaves, linhas...)

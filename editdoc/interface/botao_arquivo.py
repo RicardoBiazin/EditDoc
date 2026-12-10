@@ -23,6 +23,7 @@ class BotaoArquivo(QToolButton):
         super().__init__(pai)
         self._recentes_de = recentes
         self._abrir_recente = abrir_recente
+        self.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")
         self.setText("Arquivo ▾")
         self.setToolTip("Arquivo: novo, abrir, salvar, exportar, imprimir e fechar")
         self.setAccessibleName("Arquivo")

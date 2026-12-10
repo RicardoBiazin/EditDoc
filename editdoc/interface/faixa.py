@@ -32,9 +32,9 @@ contraste de 1,6 para 1 sobre o fundo claro.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QDoubleValidator
-from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFontComboBox, QFrame, QHBoxLayout,
-                               QLabel, QMenu, QStackedWidget, QTabBar, QToolButton, QVBoxLayout,
+from PySide6.QtGui import QAction, QColor, QDoubleValidator, QPainter, QPalette
+from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFontComboBox, QFrame, QGridLayout,
+                               QHBoxLayout, QLabel, QMenu, QStackedWidget, QTabBar, QToolButton, QVBoxLayout,
                                QWidget, QWidgetAction)
 
 from editdoc.edicao import formatacao, tabelas
@@ -50,7 +50,7 @@ from editdoc.modelo.pagina import TWIPS_POR_CM
 
 TAMANHOS = (8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72)
 MARGEM_FAIXA = 8
-_RESPIRO_GRUPO = 12
+_RESPIRO_GRUPO = 14
 #: Miniaturas que a galeria quer mostrar antes de o grupo Edicao recolher.
 MINIATURAS_PREFERIDAS = 5
 MINIATURAS_MINIMAS = 2
@@ -186,8 +186,15 @@ def _botao_colar(comandos: Comandos) -> BotaoAcao:
 _NOMES_DE_MENU = {"Transf.": "Área de transferência"}
 
 
+def _sem_indicador(botao: QToolButton) -> None:
+    """O rotulo ja' traz o "▾": tira a setinha que o estilo desenha no canto do botao, que com
+    o botao mais largo que o texto aparecia solta, longe do rotulo (0.1.46)."""
+    botao.setStyleSheet("QToolButton::menu-indicator { image: none; width: 0px; }")
+
+
 def _menu(texto: str, acoes: list[QAction]) -> QToolButton:
     botao = QToolButton()
+    _sem_indicador(botao)
     botao.setText(f"{texto} ▾")
     botao.setAccessibleName(_NOMES_DE_MENU.get(texto, texto))
     botao.setAccessibleDescription("Abre um menu com: " + ", ".join(
@@ -207,6 +214,7 @@ def _menu_numero_de_pagina(comandos: Comandos) -> QToolButton:
     """Botao "Número de Página" com os submenus de posicao, campo no cursor e formato."""
     c = comandos
     botao = QToolButton()
+    _sem_indicador(botao)
     botao.setText("Número de Página ▾")
     botao.setToolTip("Número de página no cabeçalho ou no rodapé")
     botao.setAccessibleName("Número de Página")
@@ -275,16 +283,48 @@ def _linha(widgets: list[QWidget]) -> QWidget:
     return corpo
 
 
-def _duas_linhas(cima: list[QWidget], baixo: list[QWidget]) -> QWidget:
-    """Corpo de grupo em duas linhas (o estado intermediario do Word)."""
+#: Folga lateral (px, somada nos dois lados) dos botoes com rotulo de texto, e altura minima de
+#: qualquer botao da faixa: o texto nao fica colado na borda do botao (0.1.46).
+_FOLGA_ROTULO = 10
+_ALTURA_BOTAO = 26
+_ESPACO_ENTRE_BOTOES = 3
+
+
+def _duas_linhas(cima: list[QWidget], baixo: list[QWidget], compacto: bool = False) -> QWidget:
+    """Corpo de grupo em duas linhas (o estado intermediario do Word).
+
+    Os botoes ficam numa grade: o de cima e o de baixo da mesma coluna ganham a mesma largura
+    (a do maior) e o texto vai centralizado, entao as duas linhas se alinham (0.1.46). O botao
+    so' de simbolo (B, I, A+...) nao ganha folga lateral; o de rotulo, sim. `compacto` (o grupo
+    Fonte, que nunca recolhe) mantem as linhas independentes e juntas, como antes."""
     corpo = QWidget()
-    vertical = QVBoxLayout(corpo)
-    vertical.setContentsMargins(0, 0, 0, 0)
-    vertical.setSpacing(1)
-    for widgets in (cima, baixo):
-        linha = _linha(widgets)
-        linha.layout().addStretch(1)
-        vertical.addWidget(linha)
+    if compacto:
+        vertical = QVBoxLayout(corpo)
+        vertical.setContentsMargins(0, 0, 0, 0)
+        vertical.setSpacing(1)
+        for widgets in (cima, baixo):
+            linha = _linha(widgets)
+            linha.layout().addStretch(1)
+            vertical.addWidget(linha)
+        return corpo
+    grade = QGridLayout(corpo)
+    grade.setContentsMargins(0, 0, 0, 0)
+    grade.setHorizontalSpacing(_ESPACO_ENTRE_BOTOES)
+    grade.setVerticalSpacing(2)
+    colunas = max(len(cima), len(baixo))
+    for col in range(colunas):
+        par = [(linha, widgets[col]) for linha, widgets in enumerate((cima, baixo))
+               if col < len(widgets)]
+        largura = 0
+        for _linha_i, w in par:
+            folga = _FOLGA_ROTULO if (isinstance(w, QToolButton) and len(w.text()) > 3) else 0
+            largura = max(largura, w.sizeHint().width() + folga)
+        for linha_i, w in par:
+            if isinstance(w, QToolButton):
+                w.setMinimumWidth(largura)
+                w.setMinimumHeight(_ALTURA_BOTAO)
+            grade.addWidget(w, linha_i, col)
+    grade.setColumnStretch(colunas, 1)
     return corpo
 
 
@@ -300,6 +340,7 @@ class GrupoFaixa(QWidget):
         self._titulo = QLabel(titulo)
         self._titulo.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self._titulo.setStyleSheet("font-size: 8pt;")
+        self._separador = True  # a linha fina no canto direito (a ultima do conjunto a tira)
         self._corpo = corpo
         self._menu = menu
         self._fixo = fixo
@@ -323,6 +364,17 @@ class GrupoFaixa(QWidget):
 
     def titulo(self) -> str:
         return self._titulo.text()
+
+    def paintEvent(self, evento) -> None:  # noqa: N802 - nome do Qt
+        super().paintEvent(evento)
+        if self._separador:
+            pintor = QPainter(self)
+            cor = QColor(self.palette().color(QPalette.ColorRole.Mid))
+            cor.setAlpha(150)
+            pintor.setPen(cor)
+            x = self.width() - 1
+            pintor.drawLine(x, 4, x, max(4, self.height() - 6))
+            pintor.end()
 
     def largura(self, recolhido: bool) -> int:
         """Largura que o grupo ocupa no estado pedido, sem depender de qual esta visivel."""
@@ -357,6 +409,8 @@ class LinhaDeGrupos(QWidget):
         linha = QHBoxLayout(self)
         linha.setContentsMargins(0, 0, 0, 0)
         linha.setSpacing(6)
+        if grupos:
+            grupos[-1]._separador = False
         for i, grupo in enumerate(grupos):
             if galeria is not None and i == posicao_galeria:
                 linha.addWidget(galeria)
@@ -508,7 +562,7 @@ class Faixa(QFrame):
         fonte_corpo = _duas_linhas(
             [_botao(c, i) for i in ("aumentar_fonte", "diminuir_fonte", "limpar_formatacao")],
             [_botao(c, i) for i in ("negrito", "italico", "sublinhado", "tachado", "subscrito",
-                                    "sobrescrito")])
+                                    "sobrescrito")], compacto=True)
         espacos = [c.acao(i) for i in ("espaco_1", "espaco_115", "espaco_15", "espaco_2")]
         paragrafo_corpo = _duas_linhas(
             [_botao_de_lista(c, "marcadores"), _botao_de_lista(c, "numeracao")]
@@ -556,6 +610,7 @@ class Faixa(QFrame):
         self.seletor_grade = SeletorDeGrade()
         self.seletor_grade.escolhido.connect(self._grade_escolhida)
         self._botao_tabela = QToolButton()
+        _sem_indicador(self._botao_tabela)
         self._botao_tabela.setText("Tabela ▾")
         self._botao_tabela.setToolTip("Inserir tabela")
         self._botao_tabela.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
