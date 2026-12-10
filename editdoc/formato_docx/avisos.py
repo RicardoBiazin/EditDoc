@@ -98,8 +98,9 @@ CATALOGO: dict[str, tuple] = {
         True),
     "CAIXA_DE_TEXTO": (
         lambda n: f"{n} {_plural(n, 'caixa de texto ou forma é preservada', 'caixas de texto ou formas são preservadas')}. "
-                  "O texto de uma caixa de texto pode ser editado (duplo clique na caixa); "
-                  "a forma em si (posição, tamanho, cor) e as formas sem texto não são editáveis nesta versão.",
+                  "O texto de uma caixa de texto ou de uma forma pode ser editado (duplo clique no objeto) "
+                  "e o formato dela, mudado em Formatar forma; grupos de formas, telas de desenho e "
+                  "formas só em VML não são editáveis nesta versão.",
         False),
     "OBJETO": (
         lambda n: f"{n} {_plural(n, 'objeto incorporado (gráfico, SmartArt ou objeto OLE) é preservado', 'objetos incorporados (gráficos, SmartArt ou objetos OLE) são preservados')}, "

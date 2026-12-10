@@ -22,6 +22,7 @@ from editdoc.edicao import listas as ed_listas
 from editdoc.edicao import notas as ed_notas
 from editdoc.edicao import referencias as ed_referencias
 from editdoc.edicao import sumario as ed_sumario
+from editdoc.formato_docx import formas as fx_formas
 from editdoc.modelo.folhas import passo_de_zoom
 
 
@@ -241,6 +242,20 @@ DEFINICOES = (
               "O texto fica acima e abaixo do objeto, nunca ao lado"),
     Definicao("quebra_atras", "Atrás do texto", (), True, "O objeto fica atrás do texto"),
     Definicao("quebra_frente", "Na frente do texto", (), True, "O objeto fica na frente do texto"),
+    # Formas e caixas de texto (0.1.45): inserir, formatar, texto e ordem.
+    Definicao("inserir_caixa_texto", "Caixa de texto", (),
+              dica="Inserir uma caixa de texto na página (o texto contorna a caixa)"),
+    *(Definicao(f"forma_{t.chave}", t.rotulo, (), dica=f"Inserir a forma: {t.rotulo.lower()}")
+      for t in fx_formas.FORMAS_DO_MENU),
+    Definicao("formatar_forma", "Formatar forma...", (),
+              dica="Preenchimento, contorno, rotação, texto alternativo e ordem da forma ou da "
+                   "caixa de texto selecionada"),
+    Definicao("editar_texto_forma", "Editar texto", (),
+              dica="Editar o texto da caixa de texto ou da forma selecionada"),
+    Definicao("forma_para_frente", "Trazer para a frente", (),
+              dica="Pôr o objeto selecionado na frente dos outros objetos"),
+    Definicao("forma_para_tras", "Enviar para trás", (),
+              dica="Pôr o objeto selecionado atrás dos outros objetos"),
     # Hiperlinks (0.1.3).
     Definicao("inserir_link", "Link...", ("Ctrl+K",),
               dica="Inserir ou editar link (endereço ou marcador do documento)"),
@@ -509,6 +524,10 @@ QUEBRA_DAS_ACOES = {"quebra_linha": "linha", "quebra_quadrado": "quadrado",
                     "quebra_frente": "frente"}
 #: Comandos que so' valem com um objeto selecionado (o atualizador os habilita).
 OBJETO = ("posicao_tamanho", *QUEBRA_DAS_ACOES)
+#: Formas (0.1.45): id da acao -> chave de `formato_docx/formas.TIPOS`.
+FORMA_DAS_ACOES = {f"forma_{t.chave}": t.chave for t in fx_formas.FORMAS_DO_MENU}
+#: Comandos que so' valem com uma forma ou caixa de texto selecionada (o atualizador os habilita).
+FORMA_SELECIONADA = ("formatar_forma", "forma_para_frente", "forma_para_tras")
 
 #: Comandos que so' valem com o cursor num link (o atualizador os habilita).
 LINK = ("remover_link", "abrir_link")
@@ -698,6 +717,16 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         executores_inserir[id_] = lambda f=formato: _chamar(layout, "formato_numero", f)
     for id_, quebra in QUEBRA_DAS_ACOES.items():
         executores_inserir[id_] = lambda q=quebra: _quebra(editor, q)
+    # Formas (0.1.45): inserir, texto e ordem agem no painel; so' o dialogo do formato e' da janela.
+    executores_inserir["inserir_caixa_texto"] = lambda: editor.inserir_forma("caixa_de_texto")
+    for id_, chave in FORMA_DAS_ACOES.items():
+        executores_inserir[id_] = lambda c=chave: editor.inserir_forma(c)
+    executores_inserir["formatar_forma"] = lambda: _chamar(inserir, "formatar_forma")
+    executores_inserir["editar_texto_forma"] = lambda: editor.editar_caixa()
+    executores_inserir["forma_para_frente"] = lambda: editor.aplicar_formato_da_forma(
+        {"ordem": "frente"})
+    executores_inserir["forma_para_tras"] = lambda: editor.aplicar_formato_da_forma(
+        {"ordem": "tras"})
     executores_layout: dict[str, Callable[[], None]] = {
         "quebra_pagina": editor.inserir_quebra_de_pagina,
         "ampliar": lambda: editor.definir_zoom(

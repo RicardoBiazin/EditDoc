@@ -1050,6 +1050,31 @@ def _caminho(fig: fx.Figura, r: QRectF) -> QPainterPath:
                   (0.75, 1), (0.25, 1), (0.25, 0.75), (0, 0.75), (0, 0.25), (0.25, 0.25)])
     elif g == "snip1Rect":
         poligono([(0, 0), (0.83, 0), (1, 0.17), (1, 1), (0, 1)])
+    elif g == "star5":
+        # A estrela do Office (0.1.45): os cinco bicos tocam o retangulo (hf = 105146 e
+        # vf = 110557 da definicao), o raio de dentro e' 0,382 do de fora (adj = 19098).
+        rx, ry = 0.5 * 1.05146, 0.5 * 1.10557
+        cy = 0.5 * 1.10557
+        interno = fig.ajustes.get("adj", 19098) / 50000.0
+        pontos = []
+        for k in range(10):
+            ang = math.radians(-90 + 36 * k)
+            f = 1.0 if k % 2 == 0 else interno
+            pontos.append((0.5 + rx * f * math.cos(ang), cy + ry * f * math.sin(ang)))
+        poligono(pontos)
+    elif g in ("leftBrace", "rightBrace"):
+        # Chave (0.1.45): so' o tracado (a chave e' uma linha), com a ponta para o lado certo.
+        raio = min(w / 2.0, h / 4.0)
+        meio_x = x + w / 2.0
+        extremo = x + w if g == "leftBrace" else x
+        ponta = x if g == "leftBrace" else x + w
+        p.moveTo(extremo, y)
+        p.quadTo(meio_x, y, meio_x, y + raio)
+        p.lineTo(meio_x, y + h / 2.0 - raio)
+        p.quadTo(meio_x, y + h / 2.0, ponta, y + h / 2.0)
+        p.quadTo(meio_x, y + h / 2.0, meio_x, y + h / 2.0 + raio)
+        p.lineTo(meio_x, y + h - raio)
+        p.quadTo(meio_x, y + h, extremo, y + h)
     else:
         p.addRect(r)
     return p
@@ -1057,6 +1082,67 @@ def _caminho(fig: fx.Figura, r: QRectF) -> QPainterPath:
 
 def _eh_linha(fig: fx.Figura) -> bool:
     return fig.geometria in ("line", "straightConnector1", "bentConnector3", "curvedConnector3")
+
+
+def _ponta(painter, tipo: str, ponto: QPointF, direcao: QPointF, largura_tw: float,
+           cor: QColor) -> None:
+    """A ponta da linha (0.1.45) em `ponto`, olhando para `direcao` (vetor unitario que sai da
+    linha). O tamanho vem da espessura, como a ponta "media" do Office."""
+    comprimento = max(largura_tw * 3.5, 90.0)
+    meia = comprimento * 0.4
+    nx, ny = -direcao.y(), direcao.x()
+    base = QPointF(ponto.x() - direcao.x() * comprimento, ponto.y() - direcao.y() * comprimento)
+    painter.save()
+    caneta = QPen(cor)
+    caneta.setWidthF(max(largura_tw, 0.5))
+    caneta.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+    if tipo == "arrow":
+        painter.setPen(caneta)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolyline(QPolygonF([
+            QPointF(base.x() + nx * meia, base.y() + ny * meia), ponto,
+            QPointF(base.x() - nx * meia, base.y() - ny * meia)]))
+    elif tipo == "oval":
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(cor)
+        centro = QPointF(ponto.x() - direcao.x() * comprimento / 2,
+                         ponto.y() - direcao.y() * comprimento / 2)
+        painter.drawEllipse(centro, comprimento / 2, comprimento / 2)
+    elif tipo == "diamond":
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(cor)
+        meio = QPointF(ponto.x() - direcao.x() * comprimento / 2,
+                       ponto.y() - direcao.y() * comprimento / 2)
+        painter.drawPolygon(QPolygonF([
+            ponto, QPointF(meio.x() + nx * meia, meio.y() + ny * meia), base,
+            QPointF(meio.x() - nx * meia, meio.y() - ny * meia)]))
+    else:  # triangle e stealth
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(cor)
+        recuo = QPointF(ponto.x() - direcao.x() * comprimento * (0.75 if tipo == "stealth" else 1.0),
+                        ponto.y() - direcao.y() * comprimento * (0.75 if tipo == "stealth" else 1.0))
+        pontos = [ponto, QPointF(base.x() + nx * meia, base.y() + ny * meia)]
+        if tipo == "stealth":
+            pontos.append(recuo)
+        pontos.append(QPointF(base.x() - nx * meia, base.y() - ny * meia))
+        painter.drawPolygon(QPolygonF(pontos))
+    painter.restore()
+
+
+def _pintar_linha(painter, fig: fx.Figura, r: QRectF, caneta: QPen, tema) -> None:
+    """A linha reta do canto de cima ao de baixo do retangulo, com as pontas (0.1.45)."""
+    painter.setPen(caneta)
+    painter.drawLine(r.topLeft(), r.bottomRight())
+    dx, dy = r.width(), r.height()
+    comprimento = math.hypot(dx, dy)
+    if comprimento <= 0.0:
+        return
+    ux, uy = dx / comprimento, dy / comprimento
+    cor = caneta.color()
+    if fig.seta_fim:
+        _ponta(painter, fig.seta_fim, r.bottomRight(), QPointF(ux, uy), caneta.widthF(), cor)
+    if fig.seta_ini:
+        _ponta(painter, fig.seta_ini, r.topLeft(), QPointF(-ux, -uy), caneta.widthF(), cor)
 
 
 def _caneta(fig: fx.Figura, tema, escala: float) -> QPen | None:
@@ -1215,8 +1301,7 @@ def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) ->
         caneta = _caneta(fig, tema, escala)
         if _eh_linha(fig):
             if caneta is not None:
-                painter.setPen(caneta)
-                painter.drawLine(r.topLeft(), r.bottomRight())
+                _pintar_linha(painter, fig, r, caneta, tema)
         else:
             preench = _qcor(fig.preenchimento, tema)
             painter.setBrush(QBrush(preench) if preench is not None else Qt.BrushStyle.NoBrush)

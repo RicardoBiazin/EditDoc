@@ -21,6 +21,7 @@ from editdoc.interface.comandos import QUEBRA_DE_SECAO_DAS_ACOES  # 0.1.12
 from editdoc.interface.comandos import (ALINHAMENTOS, COMENTARIO, EDICAO_DE_FAIXA, ESPACAMENTOS,
                                         LINK, LISTA_EDITAVEL, LISTA_NUMERADA, OBJETO,
                                         QUEBRA_DAS_ACOES, TABELA, Comandos)
+from editdoc.interface.comandos import FORMA_SELECIONADA  # 0.1.45
 from editdoc.ponte_qt import links
 
 
@@ -94,6 +95,11 @@ class AtualizadorDeEstado(QObject):
             c.acao(id_).setEnabled(quebra is not None)
         for id_, valor in QUEBRA_DAS_ACOES.items():
             c.acao(id_).setChecked(valor == quebra)
+        # Forma ou caixa de texto selecionada (0.1.45): formato, texto e ordem.
+        forma = getattr(self._editor, "estado_da_forma", lambda: None)()
+        for id_ in FORMA_SELECIONADA:
+            c.acao(id_).setEnabled(forma is not None)
+        c.acao("editar_texto_forma").setEnabled(bool(forma and forma.get("texto")))
         # Link (0.1.3): remover e abrir so' com o cursor num link.
         no_link = links.link_no_cursor(self._editor.document(), cursor) is not None
         for id_ in LINK:

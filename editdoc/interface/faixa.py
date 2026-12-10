@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFontComboBox, QFrame,
                                QWidget, QWidgetAction)
 
 from editdoc.edicao import formatacao, tabelas
+from editdoc.formato_docx import formas as fx_formas
 from editdoc.interface.comandos import (AUTOAJUSTE_DAS_ACOES, BORDAS_DAS_ACOES, FORMATO_DAS_ACOES,
                                         MARGENS_DAS_ACOES, PAPEL_DAS_ACOES, QUEBRA_DAS_ACOES,
                                         QUEBRA_DE_SECAO_DAS_ACOES, SOMBREAMENTO_DAS_ACOES,
@@ -70,6 +71,8 @@ ROTULOS = {
     "excluir_tabela": "Excluir tabela", "inserir_imagem": "Imagem",
     "tamanho_imagem": "Tamanho da imagem", "inserir_link": "Link", "remover_link": "Remover link",
     "posicao_tamanho": "Posição",
+    "inserir_caixa_texto": "Caixa de Texto", "formatar_forma": "Formatar Forma",
+    "editar_texto_forma": "Editar Texto",
     "primeira_diferente": "Primeira página diferente",
     "pares_impares": "Pares e ímpares diferentes",
     "ir_cabecalho": "Ir para o cabeçalho", "ir_rodape": "Ir para o rodapé",
@@ -601,8 +604,19 @@ class Faixa(QFrame):
                 [_botao(c, "inserir_simbolo")]),
             _menu("Texto e Símbolos", [c.acao(i) for i in (
                 "inserir_data_hora", "inserir_campo", "inserir_simbolo")]))
-        linha = LinhaDeGrupos([paginas, tabela, ilustracoes, links, cabecalho, texto],
-                              [texto, ilustracoes, links, paginas, tabela, cabecalho])
+        # Formas e caixas de texto (0.1.45).
+        ids_formas = [f"forma_{t.chave}" for t in fx_formas.FORMAS_DO_MENU]
+        formas = GrupoFaixa(
+            "Formas", _duas_linhas(
+                [_menu("Formas", [c.acao(i) for i in ids_formas]),
+                 _botao(c, "inserir_caixa_texto")],
+                [_botao(c, "formatar_forma"),
+                 _menu("Ordem", [c.acao("forma_para_frente"), c.acao("forma_para_tras")])]),
+            _menu("Formas", [c.acao(i) for i in ("inserir_caixa_texto", *ids_formas,
+                                                  "formatar_forma", "editar_texto_forma",
+                                                  "forma_para_frente", "forma_para_tras")]))
+        linha = LinhaDeGrupos([paginas, tabela, ilustracoes, formas, links, cabecalho, texto],
+                              [formas, texto, ilustracoes, links, tabela, paginas, cabecalho])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha

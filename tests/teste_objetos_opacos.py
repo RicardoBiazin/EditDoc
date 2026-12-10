@@ -183,9 +183,10 @@ def testar_leitura() -> None:
     # 0.1.5: o texto da caixa passou a ser editavel; o aviso diz isso (reescrita do texto
     # esperado da 0.1.2, "mas nao podem ser editadas nesta versao", que ficou falso).
     checa_igual(mod_avisos.construir("CAIXA_DE_TEXTO", 6).texto,
-                "6 caixas de texto ou formas são preservadas. O texto de uma caixa de texto pode "
-                "ser editado (duplo clique na caixa); a forma em si (posição, tamanho, cor) e as "
-                "formas sem texto não são editáveis nesta versão.",
+                "6 caixas de texto ou formas são preservadas. O texto de uma caixa de texto ou de "
+                "uma forma pode ser editado (duplo clique no objeto) e o formato dela, mudado em "
+                "Formatar forma; grupos de formas, telas de desenho e formas só em VML não são "
+                "editáveis nesta versão.",
                 "o texto do aviso das caixas de texto")
     checa(mod_avisos.construir("OBJETO_PERDIDO", 1).perde_ao_salvar,
           "contraprova: o objeto que nao pode ser preservado continua pedindo confirmacao")
@@ -598,7 +599,7 @@ def testar_janela() -> None:
         checa(janela.barra_aviso.isHidden() and janela.barra_aviso.texto_da_faixa() == "",
               "sem perda ao salvar, a faixa nao aparece para as caixas de texto")
         texto = janela.barra_aviso.texto_completo()
-        checa("4 caixas de texto ou formas são preservadas. O texto de uma caixa de texto pode"
+        checa("4 caixas de texto ou formas são preservadas. O texto de uma caixa de texto ou de uma"
               in texto and "sai do arquivo" not in texto,
               "a lista completa diz que as caixas sao preservadas, e nao que saem do arquivo")
         painel = janela.painel

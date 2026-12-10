@@ -192,6 +192,7 @@ class PainelDocumento(VistaPaginas):
         self._acoes_contexto: list[QAction] = []
         self._acoes_quebra: list[QAction] = []
         self._acao_posicao: QAction | None = None
+        self._acoes_forma: list[QAction] = []
         self._cursor = QTextCursor(layout.doc)
         self._arrastando = False
         #: Arrasto de alca de imagem: (posicao, canto, retangulo inicial na tela) ou None.
@@ -591,6 +592,11 @@ class PainelDocumento(VistaPaginas):
         tamanho"."""
         self._acoes_quebra = list(quebras)
         self._acao_posicao = posicao
+
+    def registrar_menu_forma(self, acoes: list[QAction]) -> None:
+        """Menu de contexto da forma ou caixa de texto selecionada (0.1.45): "Formatar forma",
+        "Editar texto" e a ordem."""
+        self._acoes_forma = list(acoes)
 
     def imagem_selecionada(self) -> int | None:
         """Posicao da imagem selecionada (selecao de exatamente uma imagem), ou None."""
@@ -1118,6 +1124,96 @@ class PainelDocumento(VistaPaginas):
             self._depois_de_mover()
             self.viewport().update()
         return mudou
+
+    # ----- formas e caixas de texto (0.1.45) -----------------------------------
+    @_editavel
+    def inserir_forma(self, chave: str) -> int | None:
+        """Insere a forma (ou a caixa de texto) `chave` de `formato_docx/formas.TIPOS` no cursor,
+        como objeto flutuante com os padroes do Word, e a deixa selecionada. Um passo de
+        desfazer. A selecao de texto nao e' apagada: o objeto entra no comeco dela."""
+        from editdoc.edicao import formas as ed_formas
+        from editdoc.formato_docx import formas as fx_formas
+        try:
+            obj = ed_formas.novo_objeto(chave, self._documentos_do_arquivo())
+        except fx_formas.FormaRecusada as erro:
+            self.mensagem.emit(str(erro))
+            return None
+        c = self._cursor
+        c.beginEditBlock()
+        if c.hasSelection():
+            c.setPosition(c.selectionStart())
+        self._limpar_estrutural()
+        formato = c.charFormat()
+        para_digitar = ed_links.formato_para_digitar(self.document(), c.position(), formato)
+        rev = ed_revisoes.formato_para_digitar(self, para_digitar)
+        if rev is not None:
+            para_digitar = rev
+        limpo = QTextCharFormat(para_digitar)
+        for propriedade in (*_PROPS_IMAGEM, *pq_campos.PROPS_DE_CAMPO, *pq_opacos.PROPS_DE_OPACO,
+                            *pq_marcas.PROPS_DE_MARCA, *pq_secoes.PROPS_DE_QUEBRA):
+            limpo.clearProperty(propriedade)
+        pq_props.sem_oculto(limpo)
+        pos = c.position()
+        pq_opacos.inserir(c, obj, limpo)
+        c.endEditBlock()
+        self._depois_de_mudar_objeto(pos)
+        return pos
+
+    def forma_selecionada(self) -> tuple | None:
+        """(posicao, ObjetoOpaco) da forma ou caixa de texto selecionada sozinha, que o Formato
+        da Forma entende; None se a selecao e' outra coisa."""
+        from editdoc.edicao import objetos as ed_objetos
+        from editdoc.formato_docx import formas as fx_formas
+        pos = self.objeto_selecionado()
+        if pos is None:
+            return None
+        obj = ed_objetos.objeto_em(self.document(), pos)
+        return (pos, obj) if fx_formas.formatavel(obj) else None
+
+    def estado_da_forma(self) -> dict | None:
+        """{"texto": ...}: o que se pode fazer com a forma selecionada (o atualizador habilita os
+        comandos por isto); None sem forma selecionada."""
+        from editdoc.formato_docx import formas as fx_formas
+        achada = self.forma_selecionada()
+        if achada is None:
+            return None
+        obj = achada[1]
+        return {"texto": obj.tipo == "caixa_de_texto" or fx_formas.aceita_texto(obj)}
+
+    def formato_da_forma(self):
+        """O `formas.Formato` da forma selecionada (o que o dialogo mostra), ou None."""
+        from editdoc.formato_docx import formas as fx_formas
+        achada = self.forma_selecionada()
+        return fx_formas.formato_de(achada[1]) if achada is not None else None
+
+    @_editavel
+    def aplicar_formato_da_forma(self, escolha: dict) -> bool:
+        """Aplica o que o dialogo Formato da Forma devolveu (so' o que mudou; a chave "ordem" e'
+        "frente" ou "tras"). Um passo de desfazer. False, com recado na barra, se nao puder."""
+        from editdoc.edicao import formas as ed_formas
+        from editdoc.formato_docx import formas as fx_formas
+        achada = self.forma_selecionada()
+        if achada is None or not escolha:
+            return False
+        pos = achada[0]
+        escolha = dict(escolha)
+        ordem = escolha.pop("ordem", None)
+        if ordem in ("frente", "tras"):
+            z = ed_formas.z_da_ordem(self._documentos_do_arquivo(), self.document(), pos,
+                                     ordem == "frente")
+            if z is not None:
+                escolha["z"] = z
+        if not escolha:
+            return False
+        try:
+            final = ed_formas.formatar(self.document(), pos, escolha)
+        except fx_formas.FormaRecusada as erro:
+            self.mensagem.emit(str(erro))
+            return False
+        if final is None:
+            return False
+        self._depois_de_mudar_objeto(final)
+        return True
 
     @_editavel
     def _quebrar(self, quebra: bool) -> None:
@@ -2394,6 +2490,11 @@ class PainelDocumento(VistaPaginas):
         if caixa is not None:
             menu.addSeparator()
             menu.addAction("Editar texto da caixa", lambda: self.editar_caixa(caixa))
+        if self._acoes_forma and self.forma_selecionada() is not None:
+            # Forma ou caixa de texto selecionada (0.1.45): formato, texto e ordem.
+            menu.addSeparator()
+            for acao in self._acoes_forma:
+                menu.addAction(acao)
         if self.objeto_selecionado() is not None and self._acoes_quebra:
             # Objeto selecionado (0.1.9): a galeria da quebra e o dialogo, como no Word.
             menu.addSeparator()

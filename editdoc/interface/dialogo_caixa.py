@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, Q
 
 from editdoc import log_interno
 from editdoc.edicao import formatacao as fmt
-from editdoc.formato_docx import caixas
+from editdoc.formato_docx import caixas, formas
 from editdoc.modelo.documento import Documento, ObjetoOpaco
 from editdoc.modelo.pagina import Pagina
 from editdoc.ponte_qt import de_qt, para_qt
@@ -39,14 +39,18 @@ _MARGEM_TW = 360
 
 
 def caixa_em(doc, pos: int) -> ObjetoOpaco | None:
-    """A caixa de texto no caractere `pos`, ou None."""
+    """A caixa de texto no caractere `pos`, ou None. Desde a 0.1.45 vale tambem a forma sem texto
+    que pode ganhar texto (retangulo, elipse, seta...): o duplo clique e o Enter nela abrem o mesmo
+    dialogo, e o texto escrito vira o `wps:txbx` da forma (`editar`)."""
     if pos < 0:
         return None
     cf = pq_links.formato_em(doc, pos)
     if cf is None or not pq_opacos.eh_opaco(cf):
         return None
     obj = pq_opacos.objeto_de(cf)
-    return obj if obj is not None and obj.tipo == "caixa_de_texto" else None
+    if obj is None:
+        return None
+    return obj if obj.tipo == "caixa_de_texto" or formas.aceita_texto(obj) else None
 
 
 class DialogoCaixa(QDialog):
@@ -139,9 +143,12 @@ def editar(painel, pos: int) -> bool:
     """Abre o dialogo da caixa no caractere `pos` do documento em edicao do painel. True se o
     texto mudou (um passo de desfazer)."""
     doc = painel.document()
-    obj = caixa_em(doc, pos)
-    if obj is None:
+    original = caixa_em(doc, pos)
+    if original is None:
         return False
+    # Forma sem texto (0.1.45): o dialogo abre sobre a forma com um paragrafo vazio, e so' se o
+    # usuario escrever algo e' que o documento muda (cancelar ou deixar vazio nao toca na forma).
+    obj = formas.com_texto(original) if original.tipo != "caixa_de_texto" else original
     corpo = painel.documento_corpo()
     estilos = pq_estilos.catalogo(corpo)
     numeracao = pq_listas.catalogo(corpo)
@@ -161,7 +168,9 @@ def editar(painel, pos: int) -> bool:
                                "A caixa de texto não aceita tabela, imagem, objeto nem campo "
                                "nesta versão. O texto da caixa não foi alterado.")
         return False
-    if novo.xml == obj.xml and novo.relacoes == obj.relacoes:
+    if original is not obj and not caixas.texto_da_caixa(novo).strip():
+        return False
+    if novo.xml == original.xml and novo.relacoes == original.relacoes:
         return False
     cf = pq_links.formato_em(doc, pos)
     c = QTextCursor(doc)

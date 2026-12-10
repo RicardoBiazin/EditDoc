@@ -132,6 +132,8 @@ SUITES = [
      "0.1.41: editar a definicao da lista (formato, texto, recuos, fonte): abstrata, w:lvl remendado, desfazer, dialogo, janela"),
     ("teste_formatacao_preservada.py",
      "0.1.5: rPr/pPr sem perda (c14n), controles de conteudo, aparencia na tela, colar e Enter"),
+    ("teste_formas.py",
+     "0.1.45: Inserir formas e caixa de texto, Formatar forma, texto na forma, ordem, c14n, desfazer, PDF"),
     ("teste_caixas_texto.py",
      "0.1.5: texto da caixa editavel no Choice e no Fallback, forma intacta, desfazer, so' leitura"),
     ("teste_imagens_vetoriais.py",
