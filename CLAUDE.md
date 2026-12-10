@@ -149,6 +149,24 @@ causou defeito.
 - Pincel, colar especial e exportar para a web (0.1.44): `edicao/pincel.py`, `edicao/colar.py`,
   `interface/cursor_pincel.py`, `formato_web/` (`comum.py`, `escritor_html.py`, `escritor_md.py`,
   `avisos.py`); testes em `tests/teste_pincel_colar.py` e `tests/teste_exportar_web.py`.
+- RTF (0.1.45): `editdoc/formato_rtf/` sem Qt e sem dependência: `escritor.py`
+  (`escrever(doc, agora=None) -> (bytes ASCII, avisos)`), `leitor.py` (`ler(origem, limites=None)`,
+  tokenizador por expressão regular e pilha explícita de grupos, reaproveita `formato_docx.leitor`
+  para limites e leitura de bytes), `avisos.py` (códigos `RTF_*` ao abrir e `RTF_EXP_*` ao exportar),
+  `erros.py` (`ErroRtf(ErroDocx)`); janela: `exportar_rtf`, `carregar_importado` serve ao `.odt` e
+  ao `.rtf`; `gerente.abrir` escolhe o leitor pela extensão; testes em `tests/teste_rtf.py`.
+- Campos completos (0.1.45): `modelo/campos_calculados.py` (DATE, TIME, NUMWORDS, NUMCHARS,
+  PAGE, IF e COMPARE, sem Qt), `edicao/campos_calculados.py` (contexto, trocas, cabeçalho e rodapé),
+  `interface/dialogo_campos.py` (Marcar entrada de sumário), `Marcar tudo` em
+  `edicao/indice.py` e `interface/dialogo_indice.py`, `edicao/estatisticas.contar_corpo`; testes em
+  `tests/teste_campos_completos.py`.
+- Formas e caixa de texto (0.1.45): `formato_docx/formas.py` (sem Qt: `TIPOS`, `criar` que fabrica o
+  `w:r` com `mc:AlternateContent`/`wp:anchor`/`wps:wsp`, `formato_de`, `aplicar`, `com_texto`),
+  `edicao/formas.py` (inserir e formatar num passo de desfazer, ordem z),
+  `interface/dialogo_forma.py` (só devolve o que mudou), `PainelDocumento.inserir_forma` e
+  `aplicar_formato_da_forma`; comandos `forma_<chave>`, `inserir_caixa_texto`, `formatar_forma`,
+  `editar_texto_forma`, `forma_para_frente`, `forma_para_tras` (nascem travados em documento protegido:
+  nenhum entra em `protecao.LEITURA`).
 - Sumario (branch `sumario`): `modelo/sumario.py` (opcoes do TOC, linhas, sem Qt) e
   `edicao/sumario.py` (achar o campo pelas marcas, titulos pelo nivel do bloco, marcadores `_Toc`,
   inserir, atualizar, numeros pela pagina do PAGE); testes em `tests/teste_sumario.py`.
@@ -525,3 +543,25 @@ Testar uma tecla é apertar a tecla (`QTest.keyClick`), não chamar o método.
 | Pincel | A amostra e' um QTextCharFormat so' com `PROPS_DO_CARACTERE` (nunca copiar o formato inteiro: levaria link, marca e revisao). `aplicar` troca o formato fragmento a fragmento; `registrando_formatacao(editor)` le a selecao DO EDITOR, entao o alvo e' posto com `setTextCursor` antes. O cursor do mouse e' reposto em `_cursor_do_mouse` (senao o Qt volta ao normal ao mexer o mouse). Esc e' tratado antes do Esc do objeto flutuante. |
 | botao com duplo clique | `BotaoPincel.mouseDoubleClickEvent` nao chama o pai: o segundo clique do duplo clique desligaria o que o primeiro ligou. |
 | HTML exportado | `formato_web/escritor_html.py`: tudo por `html.escape`, links so' http/https/mailto/tel, CSP por `<meta>`, cor so' hexadecimal, fonte so' letras, digitos, espaco e hifen. Atributo ou tag nova no escritor precisa passar no `verificar_html` de `tests/teste_exportar_web.py`. |
+| `formato_rtf/escritor.py` | A saída é ASCII puro: todo caractere fora de 0x20-0x7E vai como `\uN?` (com sinal, par substituto para o que passa de U+FFFF) e `\`, `{`, `}` são escapados; palavra de controle seguida de texto precisa do espaço delimitador (`_props_car` devolve a lista terminando em espaço). O corpo é montado ANTES das tabelas de fontes, cores, estilos e listas, porque os números só se conhecem ao escrever o texto. |
+| `formato_rtf/escritor.py` | Em RTF não há `docDefaults`: o padrão do documento (fonte, tamanho, espaçamento) vai para o estilo Normal (`\s0`) e cada parágrafo declara a formatação EFETIVA. Dentro de tabela o padrão do `.docx` não vale, então a célula declara `\sb0\sa0\sl240` explícito. Tabela dentro de tabela é achatada em parágrafos, com aviso. |
+| `formato_rtf/leitor.py` | O leitor tira da formatação direta o que o estilo (cadeia `\sbasedon`, Normal e `\deff`/12 pt) já dá; por isso False e None valem o mesmo na volta e o teste compara formatação EFETIVA. O Word omite o `\s0` do Normal: um estilo sem `\s` nem `\cs` é o Normal. O padrão de caractere (fonte `\deff`, 12 pt) só é fixado depois da tabela de fontes, no primeiro uso. |
+| `formato_rtf/leitor.py` | `\leveltext` começa com um byte de tamanho (`\'01`) que não é texto; o marcador Symbol (`\'b7` numa fonte de `\fcharset2`) vira U+F0B7, como no `.docx`. `\cell` é o fim do último parágrafo da célula: `b\par\cell` são dois parágrafos. `\uN` pula `\ucN` caracteres de reserva, inclusive `\'hh`. `\listtext` e `\pntext` só se descartam quando o parágrafo tem lista convertida. |
+| `formato_rtf/leitor.py` | RTF é dado hostil: tokenização por expressão regular sobre bytes e pilha explícita de grupos (sem recursão), destino ignorado (`\*` desconhecido, `\objdata`, `\template`, `\datastore`) pulado sem decodificar, `\bin N` pulado pelo tamanho, profundidade máxima 64, imagem lida só do hexadecimal do próprio arquivo (nunca de caminho), `HYPERLINK`/`INCLUDEPICTURE` ficam como dado. Palavra nova que abre destino precisa entrar em `_p_destino`/`_PULAR`, senão o texto dela vaza para o corpo. |
+| cabeçalho e rodapé no RTF | `{\headerr ...}` e companhia ficam no corpo (destino `doc`) com história própria (`_Faixa`); fechar o grupo guarda a história, e quem testa o destino no fechamento (`dest == "faixa"`) nunca dispara: o teste é por `isinstance(abre, _Faixa)`. |
+| `TC` e `XE` são ocultos com `w:vanish`, sem `separate`; o marcador `_Toc` do `TC` envolve o próprio campo | Cursor com `setKeepPositionOnInsert(True)` ao criar o marcador; use `ed_sumario.formato_de_marca_oculta` para o formato da marca |
+| `TOC \f` sem `\f` no `TC` lista o tipo C; `\a` tira o rótulo, o número e a pontuação inicial | Um `TC` sem `\f` tem tipo `C`; `instrucao_tc` não grava o tipo C nem o nível 1 |
+| Opções novas do `TOC` e do `INDEX` entram em `Opcoes`; o que não se entende bloqueia a reconstrução (`reconstruivel`/`_NAO_ENTENDIDAS`) | Só `\s \d \p` (TOC) e `\d \s \y` (INDEX) ficam bloqueados; teste novo em vez de afrouxar `teste_indice`/`teste_sumario` |
+| Campo calculado no corpo: um campo `PAGE`/`NUMPAGES` com texto vira campo vivo (`Run.campo`) ao ler de volta; trocá-lo por texto faz a conferência acusar "campo diferente" | O F9 não troca `PAGE`/`NUMPAGES`/`SECTIONPAGES` no corpo; no cabeçalho `converter_paginas` já cria o campo vivo |
+| `sem_resultado` só sobrevive à gravação quando o campo fecha logo (sem run de resultado) | Em teste de campo sem resultado, não ponha run de texto no meio |
+| F9 com relógio: `DATE`/`TIME` dependem de `edicao/campos_calculados.agora` | Teste troca `ed_calc.agora` por um relógio fixo e restaura no `finally` |
+| `NUMWORDS`/`NUMCHARS` dependem do texto de antes das trocas | Dois F9 seguidos podem mudar a contagem uma segunda vez; teste espera isso |
+| Faixas (cabeçalho e rodapé) são `QTextDocument` à parte com desfazer próprio | `atualizar_faixas` usa um bloco de edição por documento de faixa |
+| Assunto | Armadilha |
+| Forma nova: XML | `formas.criar` grava só o Choice (`Requires="wps"`), sem `mc:Fallback`: o Word 2010+ e o leitor do EditDoc usam o Choice. Ordem dos filhos do `wp:anchor` (simplePos, positionH, positionV, extent, effectExtent, wrap*, docPr, cNvGraphicFramePr, graphic), do `wps:wsp` (cNvSpPr ou cNvCnPr, spPr, style, txbx, bodyPr) e do `wps:spPr` (xfrm, geometria, preenchimento, ln) é a do esquema: o Word recusa fora dela. A linha tem `cy="0"` e `wps:cNvCnPr`. |
+| Formatar forma | `formas.aplicar` mexe só no que está em `escolha`; "só a transparência" mantém o elemento de cor (de tema, com `lumMod`) e acrescenta/troca o `a:alpha`; mudar a espessura de um contorno que vinha do `wps:style` grava o contorno explícito. `a:ln` reordena os filhos (fill, prstDash, headEnd, tailEnd). Rotação gira `a:xfrm rot` (60000 por grau) e refaz o `wp:effectExtent`; não muda o `wp:extent`. O `mc:Fallback` de VML vindo do Word só ganha o `z-index`. |
+| Texto na forma | Forma sem `wps:txbx` é `tipo == "forma"` (nada de `caixas.analisar`); `dialogo_caixa.caixa_em` aceita também `formas.aceita_texto` (não conectores nem chaves) e `editar` trabalha sobre `formas.com_texto(original)`: cancelar ou texto vazio devolvem False sem tocar no documento. O objeto com `wps:txbx` passa a `caixa_de_texto` (classificação de `opacos.classificar`) sem mudar de geometria. |
+| Seleção depois de desfazer | Ctrl+Z de um formato ou da inserção tira a seleção do objeto (o Qt devolve o cursor ao ponto da troca): o teste reseleciona com `_selecionar_objeto` antes de formatar de novo. |
+| Faixa: Inserir | O grupo Formas é o primeiro a recolher na aba Inserir e Tabelas recolhe antes de Páginas: a 1600 px a aba não cabe expandida, e `teste_acessibilidade` espera o botão Quebra (grupo Páginas) com dica. Grupo ou botão novo nessa aba exige rever `LinhaDeGrupos(..., prioridade)`. |
+| Aviso das caixas | O texto do aviso `CAIXA_DE_TEXTO` aparece em `teste_objetos_opacos.py` (duas vezes) e `teste_caixas_texto.py` (substrings "pode ser editado" e "não são editáveis"): mudou na 0.1.45. |
+| Pintura | `star5`, `leftBrace` e `rightBrace` entram em `_caminho`; `_pintar_linha` desenha a linha e as pontas (`headEnd`/`tailEnd`, lidas em `Figura.seta_ini/seta_fim`). A chave é caminho aberto: sem preenchimento (nasce `noFill`). Nos testes de pixel a âncora fica no 2º parágrafo (o 1º é "Fim do documento." de `doc_do_corpo`): ler a posição por `pf.retangulo_de`, não por constante. |

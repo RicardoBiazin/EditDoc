@@ -1,3 +1,60 @@
+## 0.1.45 - 2026-12-10
+
+Três frentes, desenvolvidas em paralelo (`rtf`, `campos2`, `formas`) e reunidas aqui.
+
+### RTF: exportar e abrir
+
+**Arquivo > Exportar > Rich Text Format (.rtf)** grava RTF 1.9 em ASCII puro (`\uN?`): tabelas de fontes e
+de cores, formatação de caractere e de parágrafo, listas, tabelas com mescla (`\clmgf`, `\clvmgf`), imagens
+PNG e JPEG (`\pict`), hiperlinks, PAGE e NUMPAGES, marcadores, cabeçalho e rodapé, papel, margens e
+`\info`; o que o RTF não leva vira aviso. **Abrir** aceita `.rtf` com um leitor próprio, sem dependência
+nova, e abre **sem caminho** (Salvar pede o `.docx`, como o ODT). O RTF de terceiros é dado hostil: pilha
+explícita de grupos (sem recursão), limites de profundidade (64), de grupos, de palavra, de parâmetro,
+de imagem em hexadecimal e de tamanho; `\objdata`, `\*\template`, `\*\datastore` e links nunca são lidos
+nem executados (viram aviso). Converte `\'hh` pela codepage, `\uN` com `\ucN`, estilos, tabelas, listas,
+campos, marcadores, cabeçalho e rodapé. Limites: tabela dentro de tabela é achatada em parágrafos (com
+aviso); seções viram quebras de página; colunas, notas, comentários, objetos e imagem que não seja PNG ou
+JPEG viram aviso; campos além de HYPERLINK, PAGE e NUMPAGES viram o texto do resultado; a saída nunca foi
+aberta no Word nem no WordPad. Prova: `tests/teste_rtf.py` (266).
+
+### Campos: sumário, índice e F9
+
+- **Marcar entrada de sumário** (Referências > Sumário, Alt+Shift+O): campo `TC` com `\f`, `\l` e `\n`.
+  **Atualizar sumário** refaz também o `TOC` com `\f`, `\l`, `\a`, `\t "Estilo,nível"`, `\n` e `\b`, misturando
+  títulos e `TC` na ordem do documento.
+- **Índice**: **Marcar tudo** (todas as ocorrências no corpo, com opções de ignorar maiúsculas e acentos e
+  só palavras inteiras, até 1000, um passo de desfazer); `\f` em `XE` e `INDEX`; subentradas na mesma linha;
+  o `INDEX` é refeito com `\r`, `\p`, `\e`, `\k`, `\l`, `\g` e `\b`.
+- **F9** recalcula `DATE` e `TIME` (`\@` em pt-BR e `\* Upper|Lower|FirstCap|Caps`), `NUMWORDS`, `NUMCHARS`,
+  `IF` e `COMPARE` simples; `PAGE`, `NUMPAGES` e `SECTIONPAGES` comuns de cabeçalho e rodapé viram campo de
+  página. Campo desconhecido, travado ou com opção que não se entende fica como veio. O Layout de página
+  (0.1.44) ficou só com `FILENAME`, `AUTHOR` e `TITLE`.
+- Limites: `TOC` com `\s \d \p` e `INDEX` com `\d \s \y` não são refeitos; `XE` só no corpo; subentrada em linha
+  tem formato aproximado do Word; Marcar tudo não atravessa parágrafos nem objetos; o F9 não troca
+  `PAGE`/`NUMPAGES` do corpo (seguem campos vivos do layout); `NUMWORDS` e `NUMCHARS` usam o texto de
+  antes de trocar os campos, então um segundo F9 pode mudar a contagem; `IF` só aceita comparação
+  simples. Prova: `tests/teste_campos_completos.py` (240).
+
+### Inserir formas e caixa de texto
+
+Grupo **Formas** na aba Inserir: retângulo, retângulo arredondado, elipse, triângulo, triângulo
+retângulo, losango, pentágono, hexágono, quatro setas, estrela de 5 pontas, chaves, linha, seta de linha
+e seta dupla; botão próprio de **Caixa de Texto** (quebra quadrada; as formas nascem na frente do
+texto). O XML é `mc:AlternateContent` > `w:drawing` > `wp:anchor` > `wps:wsp`. **Formatar forma** (botão e
+menu de contexto): preenchimento (cor, sem, transparência), contorno (cor, espessura, estilo), pontas de
+seta, rotação de 90° ou livre, espelho, texto alternativo (`descr`) e ordem Frente/Trás
+(`relativeHeight`). Só o que o usuário muda é regravado; o resto do XML volta igual (c14n) e a cor de
+tema continua de tema. **Texto na forma**: duplo clique ou Enter abre o diálogo de caixa existente e grava
+um `wps:txbx` (linha e chave não aceitam texto). Pintura nova na tela, na impressão e no PDF: estrela,
+chaves e pontas de seta. Cada ação é um passo de desfazer, e os comandos novos nascem travados em
+documento protegido. Limites: não grava nem atualiza Fallback de VML (o do Word só ganha `z-index`);
+grupo, tela de desenho e forma só em VML ficam preservados, sem formatação; a chave é só traço; pontas de
+seta só em linhas; forma girada reserva o espaço do texto pelo retângulo que a contém; sem WordArt,
+SmartArt, gráficos nem equações. A prioridade de recolher da aba Inserir mudou: a 1600 px o grupo
+Tabelas aparece recolhido. Prova: `tests/teste_formas.py` (422).
+
+Não foi aberto no Word.
+
 ## 0.1.44 - 2026-12-10
 
 Três frentes, desenvolvidas em paralelo (`pincel_colar`, `comparar`, `pagina_visual`) e reunidas aqui.

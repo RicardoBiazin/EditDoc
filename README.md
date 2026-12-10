@@ -229,6 +229,13 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **RTF** (0.1.45): Arquivo > Exportar > Rich Text Format (.rtf) e Arquivo > Abrir aceita `.rtf` (convertido e
+  sem nome: Salvar grava um `.docx` novo).
+- **Formas e caixa de texto** (0.1.45): Inserir > Formas (retângulo, elipse, setas, estrela, chaves, linhas...)
+  e Caixa de Texto, com Formatar forma (preenchimento, contorno, rotação, texto alternativo, ordem) e texto
+  dentro da forma.
+- **Sumário e índice completos** (0.1.45): Marcar entrada de sumário (`TC`, Alt+Shift+O), Marcar tudo no
+  índice e F9 recalculando data, hora, palavras e `IF` simples.
 - **Pincel e Colar especial** (0.1.44): Pincel de formatação (Ctrl+Shift+C; duplo clique mantém), Colar
   especial (Ctrl+Alt+V), Colar somente o texto (Ctrl+Shift+V), com o HTML de fora filtrado.
 - **Exportar Web e Markdown** (0.1.44): Arquivo > Exportar > Página da Web (.html) e Markdown (.md).
@@ -577,8 +584,8 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   objeto (a barra de status avisa); uma nota de rodapé ou um comentário **dentro** de uma
   caixa de texto perdem a referência ao salvar (com aviso), porque o EditDoc não os lê dali. A lista numerada dentro da caixa volta (desde a 0.1.4).
 - Fora desta versão: revisão com controle de alterações,
-  editar equações e formas (elas são
-  preservadas, não editadas; o texto das caixas de texto se edita desde a 0.1.5), seção contínua com colunas na tela (preservada no arquivo), `.doc`, RTF
+  editar equações (elas são
+  preservadas, não editadas; as formas se inserem e formatam desde a 0.1.45; o texto das caixas de texto se edita desde a 0.1.5), seção contínua com colunas na tela (preservada no arquivo), `.doc`
   e macros (nunca).
 - Ortografia: são verificados o corpo, o cabeçalho, o rodapé, as notas e o texto de uma caixa de
   texto aberta para edição; o texto de caixa que não está aberta e a caixa só de leitura não são
@@ -589,6 +596,20 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   mesmo, a menos que detecte o idioma sozinho): escolha o idioma em Arquivo > Opções. Um parágrafo
   com mais de 30 mil caracteres não é verificado, em nenhuma parte. Cabeçalho ou rodapé que não
   aparece em folha nenhuma tem o texto verificado, mas o F7 não o alcança.
+- RTF (0.1.45): tabela dentro de tabela é achatada em parágrafos (com aviso) e seções viram quebras de
+  página; colunas, notas, comentários, objetos e imagem que não seja PNG ou JPEG viram aviso; campos
+  além de HYPERLINK, PAGE e NUMPAGES viram o texto do resultado. O RTF de terceiros é dado hostil
+  (limites de profundidade, de tamanho e de imagem; objetos OLE e links nunca são lidos). A saída nunca
+  foi aberta no Word nem no WordPad.
+- Campos (0.1.45): `TOC` com `\s \d \p` e `INDEX` com `\d \s \y` ficam como vieram; `XE` só vale no corpo;
+  Marcar tudo não atravessa parágrafos nem objetos; o F9 não troca `PAGE`/`NUMPAGES` do corpo (seguem
+  campos vivos do layout) e `NUMWORDS`/`NUMCHARS` usam o texto de antes de trocar os campos (um segundo
+  F9 pode mudar a contagem); `IF` só aceita comparação simples; campo travado, desconhecido ou com
+  opção que não se entende fica como veio.
+- Formas (0.1.45): o EditDoc não grava nem atualiza o Fallback de VML (o do Word só ganha `z-index`);
+  grupo, tela de desenho e forma só em VML ficam preservados, sem formatação; a chave é só traço; as
+  pontas de seta valem só para linhas; forma girada reserva o espaço do texto pelo retângulo que a
+  contém; sem WordArt, SmartArt, gráficos nem equações.
 - Pincel e colar (0.1.44): o pincel copia o primeiro caractere da seleção e, com seleção parcial, só a
   formatação de caractere; não leva sombreamento de célula nem formato de tabela. Nenhum modo de colar
   traz cor, fonte ou tamanho de CSS de fora; imagem da web não é colada. Exportar HTML e Markdown não
