@@ -1142,10 +1142,7 @@ def _resolver_tabelas(doc, aceitar: bool, vale, a: int, b: int, res: Resultado, 
                         aplicar_formatos_das_celulas(tabela)
                     else:
                         # A ultima linha: a tabela inteira sai (o QTextTable morre aqui).
-                        c = QTextCursor(doc)
-                        c.setPosition(tabela.firstPosition() - 1)
-                        c.setPosition(tabela.lastPosition() + 1, Manter)
-                        c.removeSelectedText()
+                        _remover_tabela(doc, tabela)
                         removida = True
                     res.resolvidas += 1
                     break
@@ -1357,6 +1354,27 @@ def _aplicar_aparencia_da_celula(fmt, celula) -> None:
             QTextFormat.Property, "TableCellVerticalAlignment") else 0x4810)
 
 
+def _remover_tabela(doc, tabela) -> None:
+    """Tira a tabela inteira (0.1.43). O Qt funde o bloco de cima com o de baixo ao apagar o quadro
+    (como em `edicao/tabelas.excluir_tabela`): o de baixo volta a ser um bloco, com o formato dele
+    (e as marcas de revisao dele). O bloco de cima, se era so' o do Qt (vazio e estrutural), some."""
+    from editdoc.ponte_qt.para_qt import PROP_ESTRUTURAL
+    antes = doc.findBlock(tabela.firstPosition() - 1)
+    depois = doc.findBlock(tabela.lastPosition() + 1)
+    so_do_qt = antes.text() == "" and bool(antes.blockFormat().property(PROP_ESTRUTURAL))
+    formato_depois = depois.blockFormat()
+    formato_char_depois = depois.charFormat()
+    formato_depois.clearProperty(PROP_ESTRUTURAL)
+    c = QTextCursor(doc)
+    c.setPosition(tabela.firstPosition() - 1)
+    c.setPosition(tabela.lastPosition() + 1, Manter)
+    c.removeSelectedText()
+    if so_do_qt:
+        c.setBlockFormat(formato_depois)
+    else:
+        c.insertBlock(formato_depois, formato_char_depois)
+
+
 def _remover_da_grade(doc, tabela, linhas: set, colunas: set) -> int:
     """Tira as colunas e as linhas inteiras (da ultima para a primeira). A tabela que fica sem
     nada sai inteira. Devolve quantas revisoes foram resolvidas (uma por celula)."""
@@ -1364,10 +1382,7 @@ def _remover_da_grade(doc, tabela, linhas: set, colunas: set) -> int:
     n = 0
     if len(colunas) >= tabela.columns() or len(linhas) >= tabela.rows():
         n = tabela.rows() * tabela.columns()
-        c = QTextCursor(doc)
-        c.setPosition(tabela.firstPosition() - 1)
-        c.setPosition(tabela.lastPosition() + 1, Manter)
-        c.removeSelectedText()
+        _remover_tabela(doc, tabela)
         return n
     for col in sorted(colunas, reverse=True):
         n += tabela.rows()

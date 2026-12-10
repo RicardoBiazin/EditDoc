@@ -225,6 +225,9 @@ class JanelaPrincipal(QMainWindow):
                                      "anterior": lambda: self._comentario_vizinho(False),
                                      "proximo": lambda: self._comentario_vizinho(True),
                                      "mostrar": self._alternar_comentarios,
+                                     # Comparar documentos (0.1.43): o Comparador e' criado
+                                     # logo depois da mala direta.
+                                     "comparar": lambda: self.comparador.comparar(),
                                      # Controle de alteracoes (0.1.13): o ControleDeRevisoes,
                                      # criado depois do painel lateral.
                                      **{g: (lambda *a, g=g: self.revisoes.ganchos()[g](*a))
@@ -237,6 +240,8 @@ class JanelaPrincipal(QMainWindow):
         # Mala direta: a fonte de dados e a visualizacao valem para esta janela.
         from editdoc.interface.mala_direta_janela import MalaDireta
         self.mala_direta = MalaDireta(self)
+        from editdoc.interface.comparar_janela import Comparador
+        self.comparador = Comparador(self)
         self.botao_arquivo = BotaoArquivo(self.comandos, self._recentes, self._abrir_recente)
         self.faixa = Faixa(self.comandos, self.painel, self.botao_arquivo)
         self.regua = Regua(self.painel)

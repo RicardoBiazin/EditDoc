@@ -82,6 +82,7 @@ ROTULOS = {
     "controlar_alteracoes": "Controlar alterações", "aceitar_revisao": "Aceitar",
     "rejeitar_revisao": "Rejeitar", "revisao_anterior": "Anterior", "revisao_proxima": "Próxima",
     "painel_revisoes": "Painel de revisões", "ortografia": "Ortografia",
+    "comparar_documentos": "Comparar",
     "inserir_nota_rodape": "Nota de Rodapé", "inserir_nota_fim": "Nota de Fim",
     "proxima_nota": "Próxima", "nota_anterior": "Anterior", "opcoes_notas": "Opções",
     "atualizar_sumario": "Atualizar Sumário",
@@ -695,6 +696,9 @@ class Faixa(QFrame):
                 "comentario_anterior", "comentario_proximo", "mostrar_comentarios")]))
         controle = self._grupo_controle(c)
         alteracoes = self._grupo_alteracoes(c)
+        # Comparar (0.1.43): como no Word, depois de Alteracoes.
+        comparar = GrupoFaixa("Comparar", _duas_linhas([_botao(c, "comparar_documentos")], []),
+                              _menu("Comparar", [c.acao("comparar_documentos")]))
         # Revisao de texto (0.1.36): o botao Ortografia (F7), como no Word.
         botao_ortografia = _botao(c, "ortografia")
         # Contar palavras (0.1.42): na segunda linha, como o Word.
@@ -703,8 +707,8 @@ class Faixa(QFrame):
             _menu("Texto", [c.acao("ortografia"), c.acao("contar_palavras")]))
         # Recolhe primeiro o grupo Controle, depois Alteracoes, depois Comentarios e, por
         # ultimo, a Revisao de texto.
-        linha = LinhaDeGrupos([texto, comentarios, controle, alteracoes],
-                              [controle, alteracoes, comentarios, texto])
+        linha = LinhaDeGrupos([texto, comentarios, controle, alteracoes, comparar],
+                              [comparar, controle, alteracoes, comentarios, texto])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha

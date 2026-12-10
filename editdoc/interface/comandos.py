@@ -343,6 +343,10 @@ DEFINICOES = (
     Definicao("revisao_proxima", "Próxima", (), dica="Ir para a próxima alteração"),
     Definicao("painel_revisoes", "Painel de revisões", (), True,
               "Mostrar a lista de alterações do documento"),
+    # Revisao: comparar documentos (0.1.43).
+    Definicao("comparar_documentos", "Comparar documentos...", (),
+              dica="Comparar o documento aberto com outro: as diferenças viram alterações "
+                   "controladas num documento novo"),
     # Referencias: notas de rodape e de fim (0.1.10).
     Definicao("inserir_nota_rodape", "Inserir nota de rodapé", ("Ctrl+Alt+F",),
               dica="Inserir nota de rodapé no cursor"),
@@ -479,7 +483,9 @@ REVISAO_DAS_ACOES = {"novo_comentario": "novo", "responder_comentario": "respond
                      "aceitar_do_autor": "aceitar_autor", "rejeitar_revisao": "rejeitar",
                      "rejeitar_todas": "rejeitar_todas", "rejeitar_do_autor": "rejeitar_autor",
                      "revisao_anterior": "revisao_anterior", "revisao_proxima": "revisao_proxima",
-                     "painel_revisoes": "painel_revisoes"}
+                     "painel_revisoes": "painel_revisoes",
+                     # Comparar documentos (0.1.43).
+                     "comparar_documentos": "comparar"}
 #: Modos de exibicao das revisoes (0.1.13): id da acao -> modo de `modelo/revisoes.py`.
 MODO_DAS_ACOES = {"modo_simples": "simples", "modo_todas": "todas", "modo_sem": "final",
                   "modo_original": "original"}
