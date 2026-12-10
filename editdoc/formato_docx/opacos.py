@@ -144,6 +144,10 @@ def classificar(item) -> str:
     base = _ramo_principal(item)
     locais: set[tuple[str, str]] = set()
     uris: set[str] = set()
+    # Marca d'agua do Word (0.1.44): o desenho VML do cabecalho com o nome PowerPlusWaterMarkObject.
+    if any((x.get("id") or "").startswith("PowerPlusWaterMarkObject")
+           for x in base.iter() if isinstance(x.tag, str) and _local(x)[0] == V_NS):
+        return "marca_dagua"
     for x in base.iter():
         ns, loc = _local(x)
         if not loc:
@@ -179,6 +183,8 @@ def classificar(item) -> str:
 def codigo_do_aviso(tipo: str, flutuante: bool, previa: bool = False) -> str | None:
     """Aviso (sem perda) de cada tipo de objeto preservado. None: nada a avisar (a imagem na
     linha em EMF, WMF, TIFF ou SVG que a tela mostra, desde a 0.1.5)."""
+    if tipo == "marca_dagua":
+        return None  # a tela mostra a marca d'agua e o Layout > Marca d'Água a edita
     if tipo in ("caixa_de_texto", "forma", "grupo", "desenho"):
         return "CAIXA_DE_TEXTO"
     if tipo == "equacao":

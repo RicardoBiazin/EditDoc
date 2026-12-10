@@ -61,6 +61,8 @@ def padrao() -> dict:
         # que o arquivo marca (w:lang) e, na falta, pt-BR; senao, a etiqueta do idioma ("en-US").
         "ortografia_ligada": True,
         "ortografia_idioma": "auto",
+        # Inserir > Simbolo (0.1.44): os codigos Unicode dos ultimos simbolos inseridos.
+        "simbolos_recentes": [],
     }
 
 
@@ -110,6 +112,8 @@ def validar(valores: dict) -> dict:
             continue
         saida[chave] = valor
     saida["recentes"] = [r for r in saida["recentes"] if isinstance(r, str)][:LIMITE_RECENTES]
+    from editdoc.modelo import simbolos
+    saida["simbolos_recentes"] = simbolos.recentes_validos(saida["simbolos_recentes"])
     return saida
 
 
@@ -176,7 +180,8 @@ def gravar_preferencias(novas: dict) -> dict:
     """Grava as preferencias (sem mexer nos recentes e no tamanho da janela). Devolve o gravado."""
     valores = carregar()
     for chave in padrao():
-        if chave in novas and chave not in ("recentes", "janela_largura", "janela_altura"):
+        if chave in novas and chave not in ("recentes", "janela_largura", "janela_altura",
+                                            "simbolos_recentes"):
             valores[chave] = novas[chave]
     valores = validar(valores)
     valores["recentes"] = valores["recentes"][:valores["recentes_maximo"]]

@@ -373,6 +373,34 @@ DEFINICOES = (
                    "a página de cada uma"),
     Definicao("atualizar_indice", "Atualizar índice", (),
               dica="Atualizar o índice remissivo: as entradas marcadas e os números de página"),
+    # Layout de pagina visual (0.1.44): bordas, numeros de linha, marca d'agua; data e hora, campo
+    # e simbolo.
+    Definicao("bordas_pagina", "Bordas da página...", (),
+              dica="Bordas da página: linha, caixa, sombra ou 3D, com estilo, largura, cor, "
+                   "distância e lados"),
+    Definicao("linhas_nenhum", "Nenhum", (), dica="Tirar os números de linha do documento"),
+    Definicao("linhas_continua", "Contínua", (),
+              dica="Numerar as linhas do documento sem recomeçar"),
+    Definicao("linhas_pagina", "Reiniciar a cada página", (),
+              dica="Numerar as linhas recomeçando a cada página"),
+    Definicao("linhas_secao", "Reiniciar a cada seção", (),
+              dica="Numerar as linhas recomeçando a cada seção"),
+    Definicao("linhas_suprimir", "Suprimir no parágrafo atual", (),
+              dica="Tirar da numeração de linhas os parágrafos da seleção (ou pôr de volta)"),
+    Definicao("linhas_opcoes", "Opções de numeração de linha...", (),
+              dica="Números de linha: intervalo, início, distância do texto e quando recomeçam"),
+    Definicao("marca_dagua", "Marca d'água personalizada...", (),
+              dica="Marca d'água de texto ou de imagem, atrás do texto em todas as páginas"),
+    Definicao("marca_dagua_remover", "Remover marca d'água", (),
+              dica="Tirar a marca d'água dos cabeçalhos"),
+    Definicao("inserir_data_hora", "Data e hora...", ("Alt+Shift+D",),
+              dica="Inserir a data e a hora em um formato em português, com atualização "
+                   "automática opcional"),
+    Definicao("inserir_campo", "Campo...", (),
+              dica="Inserir um campo: data, hora, página, total de páginas, palavras, nome do "
+                   "arquivo, autor ou título"),
+    Definicao("inserir_simbolo", "Símbolo...", (),
+              dica="Inserir um símbolo ou caractere Unicode escolhido numa grade, ou pelo código"),
     # Correspondencias: mala direta.
     Definicao("mala_fonte", "Selecionar fonte de dados...", (),
               dica="Escolher a fonte de dados da mala direta: um arquivo CSV ou uma planilha .xlsx"),
@@ -732,7 +760,18 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     executores["marcar_entrada_indice"] = lambda: _chamar(inserir, "entrada_indice")
     executores["inserir_indice"] = lambda: _chamar(inserir, "indice")
     executores["atualizar_indice"] = lambda: ed_indice.atualizar_indice(editor)
-    executores["atualizar_campos"] = lambda: ed_referencias.atualizar_campos(editor)
+    executores["atualizar_campos"] = lambda: (ed_referencias.atualizar_campos(editor),
+                                              _chamar(inserir, "atualizar_campos_simples"))
+    # Layout de pagina visual (0.1.44): os dialogos e a aplicacao sao da janela.
+    for id_, gancho in (("bordas_pagina", "bordas_pagina"), ("linhas_opcoes", "linhas_opcoes"),
+                        ("linhas_suprimir", "linhas_suprimir"), ("marca_dagua", "marca_dagua"),
+                        ("marca_dagua_remover", "marca_dagua_remover"),
+                        ("inserir_data_hora", "data_hora"), ("inserir_campo", "campo"),
+                        ("inserir_simbolo", "simbolo")):
+        executores[id_] = lambda g=gancho: _chamar(inserir, g)
+    for id_, nome in (("linhas_nenhum", "nenhum"), ("linhas_continua", "continua"),
+                      ("linhas_pagina", "pagina"), ("linhas_secao", "secao")):
+        executores[id_] = lambda n=nome: _chamar(inserir, "linhas_atalho", n)
     # Mala direta: a fonte, os dialogos e a janela do resultado sao da janela.
     for id_ in ("mala_fonte", "mala_campo", "mala_previa", "mala_primeiro", "mala_anterior",
                 "mala_proximo", "mala_ultimo", "mala_ir", "mala_mesclar", "mala_pdf"):

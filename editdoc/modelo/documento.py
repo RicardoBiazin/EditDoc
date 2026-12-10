@@ -142,6 +142,7 @@ ROTULOS_OPACOS = {
     "tinta": "Tinta",
     "imagem": "Imagem",
     "equacao": "Equação",
+    "marca_dagua": "Marca d'água",
 }
 
 

@@ -1164,6 +1164,27 @@ def _quadro_rotulado(painter, r: QRectF, rotulo: str, img: QImage | None) -> Non
     painter.restore()
 
 
+def _pintar_wordart(painter, fig: fx.Figura, r: QRectF, tema) -> None:
+    """O texto do WordArt (v:textpath, a marca d'agua de texto do Word, 0.1.44): na fonte que o
+    arquivo diz, na cor do preenchimento e com a opacidade do v:fill, ajustado a' largura da forma
+    (o fitshape do Word) sem passar da altura. O painter esta' em twips."""
+    texto = fig.texto_vml
+    if not texto or r.width() <= 0 or r.height() <= 0:
+        return
+    cor = _qcor(fig.preenchimento, tema) or QColor(0xC0, 0xC0, 0xC0)
+    cor.setAlphaF(max(0.0, min(1.0, cor.alphaF() * fig.opacidade)))
+    fonte = QFont(fig.fonte_vml or "Calibri")
+    fonte.setPixelSize(1000)
+    largura = QFontMetricsF(fonte).horizontalAdvance(texto)
+    if largura <= 0:
+        return
+    tamanho = min(r.width() * 0.98 / largura * 1000.0, r.height() / 0.95)
+    fonte.setPixelSize(max(1, round(tamanho)))
+    painter.setFont(fonte)
+    painter.setPen(cor)
+    painter.drawText(r, int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine), texto)
+
+
 def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) -> None:
     if r.width() <= 0 and r.height() <= 0:
         return
@@ -1180,6 +1201,8 @@ def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) ->
         img = _imagem(obj, chave, fig.rid, r.width(), r.height())
         if img is not None:
             from editdoc.ponte_qt.imagens import recortar
+            if fig.lavado:
+                painter.setOpacity(painter.opacity() * 0.4)  # "descolorida", como a marca d'agua
             painter.drawImage(r, recortar(img, fig.recorte) if any(fig.recorte) else img)
             caneta = _caneta(fig, tema, escala)
             if caneta is not None:
@@ -1202,6 +1225,8 @@ def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) ->
                 painter.drawPath(_caminho(fig, r))
         if fig.texto:
             _pintar_texto(painter, doc, obj, chave, fig, r, tema)
+    elif fig.tipo == "wordart":
+        _pintar_wordart(painter, fig, r, tema)
     elif fig.tipo == "grupo":
         cw = fig.ch_ext[0] or fig.w or 1
         ch = fig.ch_ext[1] or fig.h or 1
