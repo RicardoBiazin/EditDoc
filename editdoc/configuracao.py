@@ -36,6 +36,7 @@ LIMITE_RECENTES = 50
 PAPEIS = ("A4", "Carta", "Ofício")
 UNIDADES = ("cm", "pol")
 TEMAS = ("sistema", "claro", "escuro")
+MODOS_DE_COLAR = ("manter", "mesclar", "texto")
 
 
 def padrao() -> dict:
@@ -64,6 +65,9 @@ def padrao() -> dict:
         # Modelos (0.1.43): a pasta dos modelos .dotx do usuario. Vazio = a pasta "Modelos" dentro
         # dos dados do aplicativo (`pasta_de_modelos`).
         "pasta_modelos": "",
+        # Colar (0.1.43): como o Ctrl+V cola. "manter" (formatacao de origem), "mesclar" (fonte,
+        # tamanho e cor do lugar) ou "texto" (so' o texto).
+        "colar_padrao": "manter",
     }
 
 
@@ -91,6 +95,7 @@ _VALIDOS = {
     "iniciais": _texto_valido(9),
     "ortografia_idioma": lambda v: v == "auto" or normalizar_etiqueta(v) == v,
     "pasta_modelos": lambda v: len(v) <= 1000 and v.isprintable(),
+    "colar_padrao": lambda v: v in MODOS_DE_COLAR,
 }
 
 

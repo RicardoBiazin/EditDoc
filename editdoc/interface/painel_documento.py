@@ -63,14 +63,17 @@ from PySide6.QtGui import (QAction, QDesktopServices, QImage, QKeyEvent, QKeySeq
                            QTextDocumentFragment, QTextFormat)
 from PySide6.QtWidgets import QApplication, QMenu
 
+from editdoc.edicao import colar as ed_colar
 from editdoc.edicao import comentarios as ed_comentarios
 from editdoc.edicao import estilos as ed_estilos
 from editdoc.edicao import imagens as ed_imagens
 from editdoc.edicao import links as ed_links
 from editdoc.edicao import listas as ed_listas
+from editdoc.edicao import pincel as ed_pincel
 from editdoc.edicao import revisoes as ed_revisoes
 from editdoc.edicao import tabelas as ed_tabelas
 from editdoc.interface.cabecalhos import FaixaQt
+from editdoc.interface.cursor_pincel import cursor_pincel
 from editdoc.interface.ortografia import Ortografia
 from editdoc.interface.realce_busca import RealceDeBusca
 from editdoc.interface.vista_paginas import VistaPaginas, origem_da_faixa
@@ -125,6 +128,9 @@ MIME_LISTAS = "application/x-editdoc-listas"
 MIME_PROPRIEDADES = "application/x-editdoc-propriedades"
 #: Marca na area de transferencia: as notas da selecao (0.1.10), chaves do registro em JSON.
 MIME_NOTAS = "application/x-editdoc-notas"
+#: Marca na area de transferencia: o que foi copiado aqui (0.1.43). So' o HTML marcado e' de
+#: confianca; o de fora passa por `edicao/colar.limpar_html`.
+MIME_ORIGEM = "application/x-editdoc-origem"
 #: Esquemas de endereco que o Ctrl+clique nunca abre (o link pode rodar codigo).
 ESQUEMAS_PROIBIDOS = ("javascript", "vbscript", "data")
 
@@ -171,6 +177,8 @@ class PainelDocumento(VistaPaginas):
     modoFaixaAlterado = Signal()
     #: Os comentarios mudaram (0.1.6): o painel lateral redesenha.
     comentariosAlterados = Signal()
+    #: O Pincel de formatacao ligou ou desligou (0.1.43): a faixa marca o botao.
+    pincelAlterado = Signal(bool)
 
     #: Somente leitura (0.1.43): documento protegido contra edicao ou marcado como final. A janela
     #: liga; o teclado, o mouse, a colagem e os metodos de edicao daqui recusam e dizem por que.
@@ -198,6 +206,12 @@ class PainelDocumento(VistaPaginas):
         self._cursor_corpo: QTextCursor | None = None
         #: Arraste de objeto flutuante (0.1.9): mover ou redimensionar, com o contorno fantasma.
         self._arraste: dict | None = None
+        #: Pincel de formatacao (0.1.43): a amostra copiada (None = desligado) e se fica ligado
+        #: depois de usar (duplo clique no botao) ate' o Esc.
+        self._pincel: ed_pincel.Amostra | None = None
+        self._pincel_fixo = False
+        #: Como o Ctrl+V cola (Arquivo > Opcoes): "manter", "mesclar" ou "texto".
+        self.modo_colar_padrao = "manter"
         # O cursor do mouse muda sobre o objeto selecionado e as alcas (mover, redimensionar).
         self.viewport().setMouseTracking(True)
         doc = layout.doc
@@ -320,6 +334,7 @@ class PainelDocumento(VistaPaginas):
             return
         frag = QTextDocumentFragment(self._cursor)
         md = QMimeData()
+        md.setData(MIME_ORIGEM, b"1")
         md.setHtml(_html_sem_espacador(frag))
         # O HTML do Qt nao leva o objeto opaco (caixa de texto, forma...): ele fica fora do
         # que se cola. A marca deixa o colar avisar, em vez de sumir calado.
@@ -378,6 +393,7 @@ class PainelDocumento(VistaPaginas):
         c.select(QTextCursor.SelectionType.Document)
         frag = QTextDocumentFragment(c)
         md = QMimeData()
+        md.setData(MIME_ORIGEM, b"1")
         md.setHtml(_html_sem_espacador(frag))
         md.setText(frag.toPlainText().replace(chr(0xFFFC), ""))
         QApplication.clipboard().setMimeData(md)
@@ -394,24 +410,58 @@ class PainelDocumento(VistaPaginas):
 
     @_editavel
     def paste(self) -> None:
-        md = QApplication.clipboard().mimeData()
-        if md is None:
-            return
+        """Ctrl+V: cola como a preferencia (Arquivo > Opcoes) manda."""
+        self.colar_como(self.modo_colar_padrao)
+
+    def definir_modo_colar(self, modo: str) -> None:
+        """O modo do Ctrl+V; um valor desconhecido volta ao padrao ("manter")."""
+        self.modo_colar_padrao = modo if modo in ed_colar.MODOS else "manter"
+
+    def _fragmento_para_colar(self, md: QMimeData, modo: str) -> QTextDocumentFragment | None:
+        """O que colar da area de transferencia no `modo`, ou None se nao ha' o que colar."""
+        if modo == "texto":
+            texto = ed_colar.texto_da_area(md)
+            if not texto:
+                self.mensagem.emit("Não há texto na área de transferência.")
+                return None
+            return QTextDocumentFragment.fromPlainText(texto)
         if md.hasHtml():
-            html = html_sem_imagens_de_fora(md.html())
+            if md.hasFormat(MIME_ORIGEM):
+                html = html_sem_imagens_de_fora(md.html())  # copiado no EditDoc: de confianca
+            else:
+                html = ed_colar.limpar_html(md.html())  # de fora: so' o que o EditDoc entende
+            if html is None:  # pagina grande ou funda demais: o texto puro
+                return QTextDocumentFragment.fromPlainText(ed_colar.texto_da_area(md))
             frag = QTextDocumentFragment.fromHtml(html)
             if not frag.toPlainText().strip() and md.hasImage():
                 self._colar_imagem(md)  # navegador: <img> de fora mais a propria imagem
-                return
-        elif md.hasImage():
+                return None
+            return frag
+        if md.hasImage():
             self._colar_imagem(md)
+            return None
+        return QTextDocumentFragment.fromPlainText(md.text())
+
+    @_editavel
+    def colar_como(self, modo: str) -> None:
+        """Colar especial (0.1.43). "manter": a formatacao de origem; "mesclar": a fonte, o
+        tamanho e a cor do ponto de colagem, com as enfases, links, listas e tabelas do colado;
+        "texto": so' o texto, na formatacao do ponto de colagem. Um passo de desfazer."""
+        if modo not in ed_colar.MODOS:
+            modo = "manter"
+        md = QApplication.clipboard().mimeData()
+        if md is None:
+            self.mensagem.emit("Não há texto na área de transferência.")
             return
-        else:
-            frag = QTextDocumentFragment.fromPlainText(md.text())
+        frag = self._fragmento_para_colar(md, modo)
+        if frag is None:
+            return
+        so_texto = modo == "texto"
         self._cursor.beginEditBlock()
         if self._cursor.hasSelection():
             self._remover_selecao()
         self._limpar_estrutural()
+        destino = ed_colar.formato_do_destino(self._cursor.charFormat())
         inicio_colado = self._cursor.position()
         no_inicio_vazio = self._cursor.block().length() <= 1
         self._cursor.insertFragment(frag)
@@ -420,7 +470,10 @@ class PainelDocumento(VistaPaginas):
         # ajuste entra no mesmo passo de desfazer pelo joinPreviousEditBlock.
         self._cursor.joinPreviousEditBlock()
         ed_tabelas.ajustar_tabelas_coladas(self)
-        if md.hasFormat(MIME_PROPRIEDADES):
+        if modo != "manter":
+            ed_colar.aplicar_destino(self.document(), inicio_colado, self._cursor.position(),
+                                     destino, so_texto)
+        if modo == "manter" and md.hasFormat(MIME_PROPRIEDADES):
             # Extras (0.1.5): realce, tabulacoes, bordas... voltam ao que foi colado.
             import json
             try:
@@ -430,10 +483,10 @@ class PainelDocumento(VistaPaginas):
             if isinstance(dado, dict):
                 pq_props.aplicar_colado(self.document(), dado, inicio_colado,
                                         self._cursor.position(), no_inicio_vazio)
-        if not md.hasFormat(MIME_LISTAS):
+        if not so_texto and not md.hasFormat(MIME_LISTAS):
             # HTML de outro programa com <ol>/<ul>: vira lista do EditDoc (0.1.4).
             ed_listas.converter_listas_coladas(self, inicio_colado, self._cursor.position())
-        if md.hasFormat(MIME_LISTAS):
+        if not so_texto and md.hasFormat(MIME_LISTAS):
             # Listas (0.1.4): os blocos colados voltam para as listas que tinham.
             import json
             try:
@@ -443,7 +496,7 @@ class PainelDocumento(VistaPaginas):
             if isinstance(dado, dict):
                 ed_listas.aplicar_colado(self, dado, inicio_colado, self._cursor.position(),
                                          no_inicio_vazio)
-        if md.hasFormat(MIME_NOTAS) and self._no_corpo():
+        if not so_texto and md.hasFormat(MIME_NOTAS) and self._no_corpo():
             # Notas (0.1.10): as referencias voltam ao texto colado, com notas novas.
             import json
             from editdoc.edicao import notas as ed_notas
@@ -461,7 +514,7 @@ class PainelDocumento(VistaPaginas):
             self.mensagem.emit("Texto movido (marcado como movimento).")
         self._cursor.endEditBlock()
         self._depois_de_mover()
-        if md.hasFormat(MIME_OPACOS_OMITIDOS):
+        if not so_texto and md.hasFormat(MIME_OPACOS_OMITIDOS):
             self.mensagem.emit("Caixas de texto, formas e outros objetos preservados não são "
                                "copiados nesta versão: o texto foi colado sem eles.")
 
@@ -470,6 +523,50 @@ class PainelDocumento(VistaPaginas):
             ed_imagens.inserir_qimage(self, md.imageData())
         except ed_imagens.ImagemRecusada as erro:
             self.mensagem.emit(str(erro))
+
+    # ----- pincel de formatacao (0.1.43) --------------------------------------
+    def pincel_ligado(self) -> bool:
+        return self._pincel is not None
+
+    def pincel_fixo(self) -> bool:
+        """O pincel fica ligado depois de cada uso, ate' o Esc (duplo clique no botao)."""
+        return self._pincel is not None and self._pincel_fixo
+
+    def iniciar_pincel(self, fixo: bool = False) -> None:
+        """Copia a formatacao do cursor ou da selecao e liga o pincel: o proximo trecho selecionado
+        (ou a palavra clicada) a recebe. `fixo`: continua ligado depois de usar, ate' o Esc. Com o
+        pincel ja' ligado, so' troca o `fixo`: a amostra nao e' copiada de novo."""
+        if self._pincel is None:
+            self._pincel = ed_pincel.capturar(self)
+            self.viewport().setCursor(cursor_pincel())
+            self.pincelAlterado.emit(True)
+            self.mensagem.emit("Pincel de formatação: selecione o texto que recebe a formatação"
+                               + (" (Esc desliga)." if fixo else "."))
+        self._pincel_fixo = bool(fixo)
+
+    def encerrar_pincel(self) -> None:
+        if self._pincel is None:
+            return
+        self._pincel = None
+        self._pincel_fixo = False
+        self.viewport().unsetCursor()
+        self.pincelAlterado.emit(False)
+
+    def alternar_pincel(self) -> None:
+        """O botao do pincel: liga; com ele ligado, desliga."""
+        if self._pincel is None:
+            self.iniciar_pincel(False)
+        else:
+            self.encerrar_pincel()
+
+    def _pincel_aplicar(self) -> None:
+        """Soltou o mouse com o pincel ligado: a selecao (ou a palavra clicada) recebe a amostra."""
+        alvo = self.textCursor()
+        if not alvo.hasSelection():
+            alvo.select(QTextCursor.SelectionType.WordUnderCursor)
+        ed_pincel.aplicar(self, self._pincel, alvo)
+        if not self._pincel_fixo:
+            self.encerrar_pincel()
 
     def mergeCurrentCharFormat(self, formato: QTextCharFormat) -> None:
         self._cursor.mergeCharFormat(formato)
@@ -1391,6 +1488,10 @@ class PainelDocumento(VistaPaginas):
         shift = bool(mod & Shift)
         modo = Selecionar if shift else Mover
 
+        if k == Key.Key_Escape and self._pincel is not None:
+            self.encerrar_pincel()  # 0.1.43: Esc desliga o pincel antes de tudo
+            return True
+
         flutuante = self._posicao_flutuante_selecionado()
         if flutuante is not None and not alt:
             # Objeto flutuante selecionado (0.1.9): Esc tira a selecao; as setas movem 1 px de
@@ -1869,6 +1970,9 @@ class PainelDocumento(VistaPaginas):
 
     def _cursor_do_mouse(self, p: QPointF) -> None:
         """Cursor de mover sobre o objeto selecionado e de redimensionar sobre as alcas."""
+        if self._pincel is not None:  # pincel ligado (0.1.43): o cursor e' o pincel, em toda parte
+            self.viewport().setCursor(cursor_pincel())
+            return
         forma = None
         if self._posicao_flutuante_selecionado() is not None:
             alca = self.alca_flutuante_em(p)
@@ -2242,6 +2346,10 @@ class PainelDocumento(VistaPaginas):
                                                      novo.height() / escala):
                     self._depois_de_mudar_objeto(pos)
             self.viewport().update()
+        elif (self._pincel is not None and self._arrastando
+              and ev.button() == Qt.MouseButton.LeftButton):
+            self._arrastando = False
+            self._pincel_aplicar()
         self._arrastando = False
         ev.accept()
 
@@ -2276,7 +2384,10 @@ class PainelDocumento(VistaPaginas):
         menu.addSeparator()
         menu.addAction("Recortar", self.cut).setEnabled(self._cursor.hasSelection())
         menu.addAction("Copiar", self.copy).setEnabled(self._cursor.hasSelection())
-        menu.addAction("Colar", self.paste).setEnabled(QApplication.clipboard().mimeData() is not None)
+        ha_o_que_colar = QApplication.clipboard().mimeData() is not None
+        menu.addAction("Colar", self.paste).setEnabled(ha_o_que_colar)
+        menu.addAction("Colar somente o texto", lambda: self.colar_como("texto")).setEnabled(
+            ha_o_que_colar)
         menu.addSeparator()
         menu.addAction("Selecionar tudo", self.selectAll)
         caixa = self.caixa_selecionada()

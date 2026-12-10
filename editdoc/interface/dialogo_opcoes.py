@@ -20,6 +20,8 @@ from editdoc.modelo.comentarios import iniciais_de
 
 UNIDADES = (("cm", "Centímetros"), ("pol", "Polegadas"))
 TEMAS = (("sistema", "Igual ao Windows"), ("claro", "Claro"), ("escuro", "Escuro"))
+COLAR = (("manter", "Manter a formatação de origem"), ("mesclar", "Mesclar a formatação"),
+         ("texto", "Manter somente o texto"))
 
 
 class DialogoOpcoes(QDialog):
@@ -149,6 +151,18 @@ class DialogoOpcoes(QDialog):
         f_modelos.addWidget(QLabel("&Pasta:"))
         f_modelos.addWidget(self.pasta_modelos, 1)
         f_modelos.addWidget(self.botao_pasta)
+        # -- colar (0.1.43)
+        self.colar = QComboBox()
+        for chave, nome in COLAR:
+            self.colar.addItem(nome, chave)
+        self.colar.setCurrentIndex([c for c, _ in COLAR].index(v["colar_padrao"]))
+        self.colar.setAccessibleName("Colar com Ctrl+V")
+        self.colar.setAccessibleDescription(
+            "Como o Ctrl+V e o botão Colar colam. O Colar especial (Ctrl+Alt+V) e o "
+            "Ctrl+Shift+V escolhem outro modo na hora")
+        colar = QGroupBox("Colar")
+        f_colar = QFormLayout(colar)
+        f_colar.addRow("Colar com &Ctrl+V:", self.colar)
 
         # -- recentes
         self.recentes = QSpinBox()
@@ -171,7 +185,7 @@ class DialogoOpcoes(QDialog):
         self.botoes = botoes
 
         vertical = QVBoxLayout(self)
-        for grupo in (novo, exibir, usuario, texto, modelos, salvar, recentes):
+        for grupo in (novo, exibir, usuario, texto, modelos, colar, salvar, recentes):
             vertical.addWidget(grupo)
         vertical.addWidget(botoes)
         self.fonte.setFocus()
@@ -217,5 +231,6 @@ class DialogoOpcoes(QDialog):
             "ortografia_ligada": self.ortografia.isChecked(),
             "ortografia_idioma": self.idioma.currentData(),
             "pasta_modelos": self.pasta_modelos.text().strip()[:1000],
+            "colar_padrao": self.colar.currentData(),
             "limpar_recentes": self.limpar_recentes,
         }

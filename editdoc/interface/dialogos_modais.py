@@ -370,10 +370,34 @@ def pedir_valor_numeracao(pai: QWidget | None, atual: int, maximo: int = 32767) 
     return valor.value()
 
 
+def pedir_modo_colar(pai: QWidget | None, atual: str = "manter") -> str | None:
+    """Colar especial (0.1.43): "manter", "mesclar" ou "texto". None se cancelar."""
+    from editdoc.edicao.colar import MODOS, NOMES_DOS_MODOS
+    dialogo = QDialog(pai)
+    dialogo.setWindowTitle(f"Colar especial - {APP}")
+    dialogo.setAccessibleName("Colar especial")
+    coluna = QVBoxLayout(dialogo)
+    coluna.addWidget(QLabel("Como colar o que está na área de transferência:"))
+    botoes = {}
+    for modo in MODOS:
+        botao = QRadioButton(NOMES_DOS_MODOS[modo])
+        botao.setChecked(modo == atual)
+        coluna.addWidget(botao)
+        botoes[modo] = botao
+    if not any(b.isChecked() for b in botoes.values()):
+        botoes["manter"].setChecked(True)
+    coluna.addWidget(_botoes_ok(dialogo))
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return next(modo for modo, b in botoes.items() if b.isChecked())
+
+
 # -- impressao e PDF (M7) -------------------------------------------------------------
 
 FILTRO_PDF = "Documento PDF (*.pdf)"
 FILTRO_TXT = "Texto sem formatação (*.txt)"
+FILTRO_HTML = "Página da web (*.html)"
+FILTRO_MD = "Markdown (*.md)"
 
 
 @dataclass
@@ -447,6 +471,17 @@ def pedir_salvar_pdf(pai: QWidget | None, sugestao: str) -> str | None:
 def pedir_salvar_txt(pai: QWidget | None, sugestao: str) -> str | None:
     caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar texto", sugestao, FILTRO_TXT)
     return _com_extensao(caminho, ".txt") if caminho else None
+
+
+def pedir_salvar_html(pai: QWidget | None, sugestao: str) -> str | None:
+    caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar página da web", sugestao,
+                                                   FILTRO_HTML)
+    return _com_extensao(caminho, ".html") if caminho else None
+
+
+def pedir_salvar_md(pai: QWidget | None, sugestao: str) -> str | None:
+    caminho, _filtro = QFileDialog.getSaveFileName(pai, "Exportar Markdown", sugestao, FILTRO_MD)
+    return _com_extensao(caminho, ".md") if caminho else None
 
 
 def pedir_salvar_odt(pai: QWidget | None, sugestao: str) -> str | None:
