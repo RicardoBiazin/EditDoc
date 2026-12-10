@@ -210,6 +210,19 @@ class JanelaPrincipal(QMainWindow):
                                      "mala_ir": lambda: self.mala_direta.ir_ao_registro(),
                                      "mala_mesclar": lambda: self.mala_direta.mesclar(),
                                      "mala_pdf": lambda: self.mala_direta.mesclar(pdf=True),
+                                     # Layout de pagina visual (0.1.44): o controle e' criado
+                                     # logo abaixo.
+                                     "bordas_pagina": lambda: self.pagina_visual.bordas(),
+                                     "linhas_opcoes": lambda: self.pagina_visual.linhas_opcoes(),
+                                     "linhas_atalho": lambda n: self.pagina_visual.linhas_atalho(n),
+                                     "linhas_suprimir": lambda: self.pagina_visual.suprimir_linhas(),
+                                     "marca_dagua": lambda: self.pagina_visual.marca_dagua(),
+                                     "marca_dagua_remover": lambda: self.pagina_visual.remover_marca(),
+                                     "data_hora": lambda: self.pagina_visual.data_hora(),
+                                     "campo": lambda: self.pagina_visual.campo(),
+                                     "simbolo": lambda: self.pagina_visual.simbolo(),
+                                     "atualizar_campos_simples":
+                                         lambda: self.pagina_visual.atualizar_campos(),
                                  }, ao_exibir={
                                      "criar_estilo": self.criar_estilo,
                                      "modificar_estilo": self.modificar_estilo,
@@ -245,6 +258,8 @@ class JanelaPrincipal(QMainWindow):
         self.mala_direta = MalaDireta(self)
         from editdoc.interface.comparar_janela import Comparador
         self.comparador = Comparador(self)
+        from editdoc.interface.pagina_visual_janela import PaginaVisual
+        self.pagina_visual = PaginaVisual(self)
         self.botao_arquivo = BotaoArquivo(self.comandos, self._recentes, self._abrir_recente)
         self.faixa = Faixa(self.comandos, self.painel, self.botao_arquivo)
         self.regua = Regua(self.painel)

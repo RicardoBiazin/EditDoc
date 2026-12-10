@@ -105,6 +105,12 @@ class Figura:
     ch_off: tuple = (0, 0)
     ch_ext: tuple = (0, 0)
     rotulo: str = ""
+    #: WordArt do VML (v:textpath, 0.1.44; a marca d'agua de texto do Word): o texto, a fonte e a
+    #: opacidade de 0 a 1 (v:fill opacity). `lavado`: a imagem "descolorida" (gain/blacklevel).
+    texto_vml: str = ""
+    fonte_vml: str = ""
+    opacidade: float = 1.0
+    lavado: bool = False
 
 
 @dataclass
@@ -621,6 +627,16 @@ def _figura_vml(forma, largura: int, altura: int, cont: _Contador) -> Figura:
         padrao = (91440, 45720, 91440, 45720)
         fig.margens = tuple(inset[i] if i < len(inset) and inset[i] is not None else padrao[i]
                             for i in range(4))
+    fig.opacidade = _opacidade_vml(preench.get("opacity") if preench is not None else None)
+    caminho = forma.find(_V % "textpath")
+    if caminho is not None and imagem is None:
+        fig.tipo = "wordart"
+        fig.texto_vml = caminho.get("string") or ""
+        fonte = estilo_vml(caminho.get("style") or "").get("font-family", "")
+        fig.fonte_vml = fonte.strip().strip('"').strip("'")
+    if imagem is not None and (imagem.get("gain") is not None
+                               or imagem.get("blacklevel") is not None):
+        fig.lavado = True
     est = estilo_vml(forma.get("style") or "")
     fig.ancora_texto = {"middle": "ctr", "bottom": "b"}.get(est.get("v-text-anchor", "top"), "t")
     try:
@@ -630,6 +646,23 @@ def _figura_vml(forma, largura: int, altura: int, cont: _Contador) -> Figura:
     fig.flip_h = "x" in est.get("flip", "")
     fig.flip_v = "y" in est.get("flip", "")
     return fig
+
+
+def _opacidade_vml(valor: str | None) -> float:
+    """v:fill opacity (".5", "50%", "32768f" em 1/65536) como fracao de 0 a 1; 1 sem valor."""
+    if not valor:
+        return 1.0
+    try:
+        v = valor.strip()
+        if v.endswith("f"):
+            n = float(v[:-1]) / 65536.0
+        elif v.endswith("%"):
+            n = float(v[:-1]) / 100.0
+        else:
+            n = float(v)
+    except ValueError:
+        return 1.0
+    return min(max(n, 0.0), 1.0)
 
 
 def _fracao_vml(valor: str | None) -> int:

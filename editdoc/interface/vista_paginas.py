@@ -39,6 +39,7 @@ from PySide6.QtGui import (QAbstractTextDocumentLayout, QColor, QPainter, QPalet
 from PySide6.QtWidgets import QAbstractScrollArea
 
 from editdoc.interface import ortografia as ui_ortografia
+from editdoc.interface.decoracoes import desenhar_decoracoes
 from editdoc.interface import realce_busca as ui_realce
 from editdoc.interface.layout_paginado import LayoutPaginado
 from editdoc.modelo.unidades import TWIPS_POR_PX
@@ -250,6 +251,17 @@ PALETA_TEXTO.setColor(QPalette.ColorRole.Highlight, COR_SELECAO)
 def desenhar_folha(painter, layout: LayoutPaginado, n: int, transf: QTransform,
                    corpo_recorte=None, selecao=None, marcas: bool = False,
                    comentarios: bool = False, tela: bool = False) -> None:
+    """Pinta a pagina n: o corpo e, com a folha inteira (`corpo_recorte` None: PDF, impressao e a
+    tela com selecao), as bordas de pagina e os numeros de linha (0.1.44, `interface/decoracoes.py`).
+    O tile da tela so' pinta o corpo; o `paintEvent` pinta as decoracoes por cima dos tiles."""
+    _corpo_da_folha(painter, layout, n, transf, corpo_recorte, selecao, marcas, comentarios, tela)
+    if corpo_recorte is None:
+        desenhar_decoracoes(painter, layout, n, transf)
+
+
+def _corpo_da_folha(painter, layout: LayoutPaginado, n: int, transf: QTransform,
+                    corpo_recorte=None, selecao=None, marcas: bool = False,
+                    comentarios: bool = False, tela: bool = False) -> None:
     """Pinta o corpo da pagina n. Funcao unica de pintura de folha.
 
     transf leva twips da folha (origem no canto superior esquerdo da folha) para o
@@ -1501,6 +1513,9 @@ class VistaPaginas(QAbstractScrollArea):
                 for i, j in tiles:
                     p.drawPixmap(QPointF(x0 + i * TILE_PX, y0 + j * TILE_PX),
                                  self._tile(n, i, j, dpr, m))
+                # Bordas de pagina e numeros de linha (0.1.44): por cima dos tiles, fora do cache.
+                desenhar_decoracoes(p, self.layout_pag, n,
+                                    QTransform().translate(x0, y0).scale(m.escala, m.escala))
             self._pintar_notas(p, m, n, x0, y0)
             self._pintar_faixas(p, m, n, x0, y0, n_total, w)
             p.restore()

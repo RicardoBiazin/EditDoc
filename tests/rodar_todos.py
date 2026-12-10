@@ -116,6 +116,8 @@ SUITES = [
      "0.1.37: legendas (SEQ), indice de ilustracoes, referencia cruzada, F9, sumario com numero de lista, \\t, \\b"),
     ("teste_indice.py",
      "0.1.41: indice remissivo (XE e INDEX): marcar entrada, inserir, atualizar, F9, ordem, paginas, Word"),
+    ("teste_pagina_visual.py",
+     "0.1.44: bordas de pagina, numeros de linha, marca d'agua, data e hora, campo e simbolo: modelo, .docx, tela, PDF, dialogos"),
     ("teste_mala_direta.py",
      "mala direta: fonte CSV e xlsx (limites, hostil), MERGEFIELD, visualizar, mesclar em documento novo, faixa"),
     ("teste_comparar.py",

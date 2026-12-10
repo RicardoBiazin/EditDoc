@@ -97,6 +97,8 @@ ROTULOS = {
     "inserir_linha_abaixo": "Linha abaixo", "inserir_coluna_esquerda": "Coluna à esquerda",
     "inserir_coluna_direita": "Coluna à direita", "excluir_linha": "Excluir linha",
     "excluir_coluna": "Excluir coluna",
+    "bordas_pagina": "Bordas da Página", "inserir_data_hora": "Data e Hora",
+    "inserir_campo": "Campo", "inserir_simbolo": "Símbolo",
     "mala_fonte": "Selecionar Dados", "mala_campo": "Inserir Campo",
     "mala_previa": "Visualizar Resultados", "mala_primeiro": "|◂", "mala_anterior": "◂",
     "mala_proximo": "▸", "mala_ultimo": "▸|", "mala_ir": "Ir ao Registro",
@@ -592,23 +594,40 @@ class Faixa(QFrame):
             _menu("Cabeçalho e Rodapé", [c.acao(i) for i in (
                 "editar_cabecalho", "remover_cabecalho", "editar_rodape", "remover_rodape",
                 "numero_topo_centro", "numero_rodape_centro", "numero_x_de_y")]))
-        linha = LinhaDeGrupos([paginas, tabela, ilustracoes, links, cabecalho],
-                              [ilustracoes, links, paginas, tabela, cabecalho])
+        # Texto e simbolos (0.1.44): data e hora, campo e simbolo.
+        texto = GrupoFaixa(
+            "Texto e Símbolos", _duas_linhas(
+                [_botao(c, "inserir_data_hora"), _botao(c, "inserir_campo")],
+                [_botao(c, "inserir_simbolo")]),
+            _menu("Texto e Símbolos", [c.acao(i) for i in (
+                "inserir_data_hora", "inserir_campo", "inserir_simbolo")]))
+        linha = LinhaDeGrupos([paginas, tabela, ilustracoes, links, cabecalho, texto],
+                              [texto, ilustracoes, links, paginas, tabela, cabecalho])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha
 
     def _montar_layout(self, c: Comandos) -> LinhaDeGrupos:
+        linhas_de_texto = ("linhas_nenhum", "linhas_continua", "linhas_pagina", "linhas_secao",
+                           "linhas_suprimir", "linhas_opcoes")
         pagina = GrupoFaixa(
             "Configurar Página", _duas_linhas(
                 [_menu("Margens", [c.acao(i) for i in MARGENS_DAS_ACOES]),
-                 _menu("Orientação", [c.acao("retrato"), c.acao("paisagem")])],
+                 _menu("Orientação", [c.acao("retrato"), c.acao("paisagem")]),
+                 _menu("Números de linha", [c.acao(i) for i in linhas_de_texto])],
                 [_menu("Tamanho", [c.acao(i) for i in PAPEL_DAS_ACOES]),
                  _menu("Quebras", [c.acao(i) for i in ("quebra_pagina",
                                                        *QUEBRA_DE_SECAO_DAS_ACOES)])]),
             _menu("Página", [c.acao(i) for i in (*MARGENS_DAS_ACOES, "retrato", "paisagem",
                                                  *PAPEL_DAS_ACOES, "quebra_pagina",
-                                                 *QUEBRA_DE_SECAO_DAS_ACOES)]))
+                                                 *QUEBRA_DE_SECAO_DAS_ACOES, *linhas_de_texto)]))
+        # Plano de fundo (0.1.44): marca d'agua e bordas da pagina.
+        plano = GrupoFaixa(
+            "Plano de Fundo da Página", _duas_linhas(
+                [_menu("Marca d'água", [c.acao("marca_dagua"), c.acao("marca_dagua_remover")])],
+                [_botao(c, "bordas_pagina")]),
+            _menu("Plano de fundo", [c.acao(i) for i in (
+                "marca_dagua", "marca_dagua_remover", "bordas_pagina")]))
         # Paragrafo: recuos (cm) e espacamento (pt) do paragrafo do cursor.
         self.recuo_esquerdo = _campo_medida(" cm", 20.0, 0.25, -5.0)
         self.recuo_direito = _campo_medida(" cm", 20.0, 0.25, -5.0)
@@ -634,7 +653,7 @@ class Faixa(QFrame):
             "Organizar", _duas_linhas([_menu("Quebra de texto", quebras)],
                                       [_botao(c, "posicao_tamanho")]),
             _menu("Organizar", [*quebras, c.acao("posicao_tamanho")]))
-        linha = LinhaDeGrupos([pagina, paragrafo, organizar], [organizar, pagina])
+        linha = LinhaDeGrupos([pagina, plano, paragrafo, organizar], [organizar, plano, pagina])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha
