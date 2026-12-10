@@ -132,6 +132,23 @@ causou defeito.
   `formato_docx/metadados.py`, `formato_docx/protecao.py`, `modelo/protecao.py`,
   `interface/protecao_janela.py`, `interface/barra_protecao.py`, `interface/dialogo_modelos.py`,
   `interface/dialogo_informacoes.py`; testes em `tests/teste_modelos.py` e `tests/teste_protecao.py`.
+- Comparar documentos (0.1.44): `modelo/comparar.py` (sem Qt: `comparar`, `como_aceito`, `Opcoes`,
+  `Relatorio`, `ErroComparar`; átomos, casamento de blocos e de parágrafos, marcas no fim),
+  `formato_docx/comparar.py` (marca de linha inserida/excluída no `w:trPr`),
+  `interface/comparar_janela.py` (`Comparador`: diálogo, leitura do outro arquivo, progresso,
+  resumo, `novo_com_modelo`), `interface/dialogo_comparar.py`, grupo Comparar em `Faixa._montar_revisao`;
+  testes em `tests/teste_comparar.py`.
+- Layout de página visual (0.1.44): `modelo/pagina_visual.py` (bordas, números de linha, marca d'água:
+  valores e geometria, sem Qt), `modelo/data_hora.py` (imagem de data em português, instruções
+  `DATE \@`, resultado dos campos), `modelo/simbolos.py`, `formato_docx/pagina_visual.py`
+  (`w:pgBorders`, `w:lnNumType`, `w:suppressLineNumbers`, desenho `PowerPlusWaterMarkObject`),
+  `ponte_qt/pagina_visual.py` (pintura das bordas e dos números), `interface/decoracoes.py`
+  (chamada pela `desenhar_folha` e pelo `paintEvent`), `edicao/pagina_visual.py`,
+  `interface/dialogo_pagina_visual.py`, `interface/pagina_visual_janela.py`; testes em
+  `tests/teste_pagina_visual.py`.
+- Pincel, colar especial e exportar para a web (0.1.44): `edicao/pincel.py`, `edicao/colar.py`,
+  `interface/cursor_pincel.py`, `formato_web/` (`comum.py`, `escritor_html.py`, `escritor_md.py`,
+  `avisos.py`); testes em `tests/teste_pincel_colar.py` e `tests/teste_exportar_web.py`.
 - Sumario (branch `sumario`): `modelo/sumario.py` (opcoes do TOC, linhas, sem Qt) e
   `edicao/sumario.py` (achar o campo pelas marcas, titulos pelo nivel do bloco, marcadores `_Toc`,
   inserir, atualizar, numeros pela pagina do PAGE); testes em `tests/teste_sumario.py`.
@@ -490,3 +507,21 @@ Testar uma tecla é apertar a tecla (`QTest.keyClick`), não chamar o método.
 | teste: bytes de `escrever` | `escrever` grava a data de modificação de agora: comparar dois `escrever` byte a byte falha por data. Compare as partes, não o zip. |
 | teste: `pedir_perda` | Documento com aviso `perde_ao_salvar` abre diálogo modal ao salvar e trava a suíte: substitua `dialogos_modais.pedir_perda`. |
 | `configuracao.pasta_de_modelos` | Padrão é `log_interno.pasta()/"Modelos"`; a pasta pode não existir (listar devolve `[]`) e é criada só ao Salvar como modelo. |
+| `modelo/comparar` e marca de parágrafo | A marca excluída (inserida) de um parágrafo junta o texto dele com o do parágrafo de baixo ao aceitar (rejeitar). Sem parágrafo de baixo (fim da lista, ou uma tabela) não há com quem juntar e sobra um parágrafo vazio: `_ajustar` leva a marca para o parágrafo de cima (como o Word faz com o último parágrafo) e, sem ele, funde o último excluído com o último inserido. Tabela inteira excluída (inserida) é transparente na mesma direção. |
+| `difflib` e parágrafo vazio | Um parágrafo vazio casado com outro vazio, longe, serve de âncora e empurra o texto de verdade para excluído e inserido. O parágrafo vazio ganha chave própria no alinhamento (`_chave_de_alinhamento`) e é casado depois, na região que mudou. |
+| `dataclass` e `list.index` | `Paragrafo` tem `__eq__` por valor: `lista.index(p)` acha o primeiro parágrafo IGUAL (dois vazios inseridos), não o próprio. Para achar a posição de um bloco, comparar com `is`. |
+| comparar e equação | O escritor não grava `w:ins`/`w:del` em volta de `m:oMath`: a equação excluída reabre como se não tivesse marca. A comparação deixa a equação fora das alterações (só a do revisado entra, sem marca) e avisa. |
+| comparar e ignorar espaços | O espaço do ORIGINAL numa mudança com palavras nunca sai da mudança (senão rejeitar junta palavras: "x yz"). Só a mudança que é só de espaço some, e o espaço do revisado nas pontas de uma mudança vira texto igual. |
+| remover tabela inteira ao resolver revisão | `edicao/revisoes._remover_tabela` (0.1.44) parte o bloco de novo, como `edicao/tabelas.excluir_tabela`; antes, aceitar a exclusão (ou rejeitar a inserção) de uma tabela inteira fundia o parágrafo de cima com o de baixo. Única mudança fora dos arquivos novos além de comandos/faixa/janela. |
+| aceitar exclusão de parágrafo (0.1.13) | `edicao/revisoes._resolver_marca` junta o texto de baixo com o formato do parágrafo de CIMA (o primeiro bloco), ao contrário do Word, que fica com o do parágrafo de baixo. Visível ao aceitar a exclusão de um título no resultado da comparação: o parágrafo seguinte herda o estilo. Não foi mexido nesta branch. |
+| Assunto | Armadilha |
+| bordas e números de linha | Vivem no `w:sectPr` da seção. `formato_docx/pagina_visual.aplicar` troca `Secao.original` E `Secao.extras` juntos (o escritor parte do `original`; a comparação do modelo olha os `extras`). Lado de borda que o usuário não tocou volta verbatim (arte, `themeColor`). `w:lnNumType/@w:start` é o número da primeira linha MENOS 1. |
+| decorações na tela | O cache de tiles guarda só o corpo. Bordas e números de linha são pintados pelo `paintEvent` por cima dos tiles (`desenhar_decoracoes`) e pela `desenhar_folha` quando `corpo_recorte is None` (PDF, impressão, tela com seleção); nunca entram no cache. O plano de linhas é cacheado por (`doc.revision`, geração das seções, `pageCount`, `hb`, configs). |
+| marca d'água | É um `ObjetoOpaco` de tipo `marca_dagua` no cabeçalho (`classificar` olha o id `PowerPlusWaterMarkObject*`). Texto: `v:textpath` pintado como `Figura` "wordart"; imagem: `v:imagedata` com relação e parte (o `GravadorOpacos` renumera rIds e Overrides). Z-index negativo = atrás do texto. O teste de pixel precisa pintar pela `impressao.pintar_pagina` (a `desenhar_folha` sozinha não pinta cabeçalho) e comparar com e sem a marca (o antisserrilhado do texto também é cinza). |
+| campos de data e hora | Entram como `MarcaCampo` + resultado (como a mala direta), não como objeto de campo; só PAGE e NUMPAGES são objetos que mudam por página. O resultado é o de agora; só o F9 recalcula (`edicao/pagina_visual.atualizar_campos_simples`, chamado depois do `edicao/referencias.atualizar_campos`). |
+| símbolos recentes | `simbolos_recentes` na configuração é lista de inteiros validada por `simbolos.recentes_validos`; `gravar_preferencias` não a toca. |
+| `application/x-editdoc-origem` | Marca que `PainelDocumento.copy` poe na area de transferencia. So' o HTML com a marca e' de confianca (caminho de sempre); o de fora passa por `edicao/colar.limpar_html` (lista branca de tags, sem rede, sem CSS). Novo lugar que grave na area de transferencia precisa por a marca, senao o HTML perde fonte, tamanho e cor ao colar. |
+| Colar: modos | `PainelDocumento.paste()` = `colar_como(modo_colar_padrao)`; "texto" ignora os MIME do EditDoc (listas, notas, extras) e "mesclar" ignora so' os extras. O destino da formatacao e' lido DEPOIS de apagar a selecao. A aplicacao do destino (`colar.aplicar_destino`) fica dentro do mesmo `joinPreviousEditBlock`: um Ctrl+Z. |
+| Pincel | A amostra e' um QTextCharFormat so' com `PROPS_DO_CARACTERE` (nunca copiar o formato inteiro: levaria link, marca e revisao). `aplicar` troca o formato fragmento a fragmento; `registrando_formatacao(editor)` le a selecao DO EDITOR, entao o alvo e' posto com `setTextCursor` antes. O cursor do mouse e' reposto em `_cursor_do_mouse` (senao o Qt volta ao normal ao mexer o mouse). Esc e' tratado antes do Esc do objeto flutuante. |
+| botao com duplo clique | `BotaoPincel.mouseDoubleClickEvent` nao chama o pai: o segundo clique do duplo clique desligaria o que o primeiro ligou. |
+| HTML exportado | `formato_web/escritor_html.py`: tudo por `html.escape`, links so' http/https/mailto/tel, CSP por `<meta>`, cor so' hexadecimal, fonte so' letras, digitos, espaco e hifen. Atributo ou tag nova no escritor precisa passar no `verificar_html` de `tests/teste_exportar_web.py`. |

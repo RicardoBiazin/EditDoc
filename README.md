@@ -229,6 +229,13 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **Pincel e Colar especial** (0.1.44): Pincel de formatação (Ctrl+Shift+C; duplo clique mantém), Colar
+  especial (Ctrl+Alt+V), Colar somente o texto (Ctrl+Shift+V), com o HTML de fora filtrado.
+- **Exportar Web e Markdown** (0.1.44): Arquivo > Exportar > Página da Web (.html) e Markdown (.md).
+- **Comparar** (0.1.44): Revisão > Comparar gera um documento novo com as diferenças como alterações
+  controladas.
+- **Layout de página** (0.1.44): Bordas da Página, Marca d'água, Números de linha, Inserir Data e hora,
+  Campo e Símbolo.
 - **Modelos e proteção** (0.1.43): abre `.dotx` como documento novo; Arquivo > Novo a partir de modelo
   (cinco modelos prontos e a pasta do usuário), Salvar como modelo (.dotx), Informações do documento
   (título, autor, palavras-chave...) e respeito à proteção de edição do Word (faixa de aviso, "Editar
@@ -388,6 +395,8 @@ Requer Windows 10 ou 11, 64 bits.
 | Controlar alterações (ligar e desligar) | Ctrl+Shift+E |
 | Ortografia: ir ao próximo erro e ver as sugestões | F7 |
 | Ir para (página, título, nota, comentário...) | Ctrl+G |
+| Pincel de formatação | Ctrl+Shift+C |
+| Colar especial / colar somente o texto | Ctrl+Alt+V / Ctrl+Shift+V |
 | Atualizar campos (legendas, referências cruzadas, páginas citadas) | F9 |
 | Inserir nota de rodapé, nota de fim | Alt+Ctrl+F, Alt+Ctrl+D |
 | Sair da edição da nota | Esc |
@@ -580,6 +589,21 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   mesmo, a menos que detecte o idioma sozinho): escolha o idioma em Arquivo > Opções. Um parágrafo
   com mais de 30 mil caracteres não é verificado, em nenhuma parte. Cabeçalho ou rodapé que não
   aparece em folha nenhuma tem o texto verificado, mas o F7 não o alcança.
+- Pincel e colar (0.1.44): o pincel copia o primeiro caractere da seleção e, com seleção parcial, só a
+  formatação de caractere; não leva sombreamento de célula nem formato de tabela. Nenhum modo de colar
+  traz cor, fonte ou tamanho de CSS de fora; imagem da web não é colada. Exportar HTML e Markdown não
+  levam cabeçalho, rodapé, comentários, revisões, campos nem colunas; Markdown troca a numeração por
+  letra ou romano por decimal e deixa vazia a célula coberta por mescla.
+- Comparar (0.1.44): não compara formatação; equação fica sem marca de alteração, com aviso; não há
+  Combinar; arquivo de até 20 MB e com limites de tempo e tamanho; com tabelas no meio, um parágrafo
+  vazio logo antes da tabela pode aparecer.
+- Layout de página (0.1.44): borda de arte do Word aparece como linha simples (sombra e 3D são
+  aproximados); com a borda medida a partir do texto, cabeçalho e rodapé ficam fora do retângulo;
+  mudar bordas ou números de linha não entra no desfazer (como papel e margens); os números de linha
+  não numeram tabelas, notas, caixas, cabeçalho nem rodapé e vêm do layout do Qt (podem divergir do
+  Word numa quebra de linha); a marca d'água só entra nas variantes de cabeçalho que existem na hora;
+  o campo de data só se atualiza no F9 ou quando o Word abre; Símbolo sem troca de fonte nem
+  Alt+código.
 - Modelos e proteção (0.1.43): `.dotm` e macros são recusados. O EditDoc não verifica a senha da
   proteção (a do Word não é criptografia): "Editar mesmo assim" a remove ao salvar, e sem isso o hash
   volta intacto. Preenchimento de formulário é tratado como somente leitura e a restrição de

@@ -5,5 +5,5 @@ VERSAO e' a unica fonte do numero mostrado ao usuario. Ela precisa bater com
 """
 
 APP = "EditDoc"
-VERSAO = "0.1.43"
+VERSAO = "0.1.44"
 AUTOR = "Ricardo Biazin"

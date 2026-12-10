@@ -1,3 +1,63 @@
+## 0.1.44 - 2026-12-10
+
+Três frentes, desenvolvidas em paralelo (`pincel_colar`, `comparar`, `pagina_visual`) e reunidas aqui.
+
+### Pincel de formatação, Colar especial e exportar HTML e Markdown
+
+- **Pincel** (Ctrl+Shift+C ou o botão em Área de transferência): copia a formatação de caractere (e a de
+  parágrafo, sem seleção ou com o parágrafo inteiro) e aplica na próxima seleção ou palavra clicada;
+  duplo clique no botão mantém até Esc. Leva as propriedades preservadas, substitui a formatação do
+  alvo e é um passo de desfazer (com o controle de alterações ligado, registra a mudança).
+- **Colar especial**: Ctrl+Alt+V abre o diálogo (manter a formatação de origem, mesclar, somente o texto);
+  Ctrl+Shift+V cola só o texto; o botão Colar tem menu; o menu de contexto ganhou "Colar somente o
+  texto"; Arquivo > Opções escolhe o padrão do Ctrl+V. O HTML que vem de fora passa por um filtro de
+  lista branca (`limpar_html`): sem script, estilo, imagem, rede, atributos de evento, links
+  `javascript:` nem cor ou fonte de CSS; página funda, grande ou com muitas tags cola como texto.
+- **Exportar > Página da Web (.html)**: arquivo único, imagens em `data:` URI, `Content-Security-Policy`,
+  tudo escapado, sem script; **Markdown (.md)**: títulos, ênfase, listas, tabelas simples, links e notas
+  (imagem vira `![alt]()` com aviso). Cabeçalho, rodapé, comentários, revisões, campos e colunas não
+  vão, e o aviso diz o que ficou de fora.
+- Limites: o pincel copia o primeiro caractere da seleção; seleção parcial copia só caractere; não leva
+  sombreamento de célula nem formato de tabela; nenhum modo traz cor, fonte ou tamanho de CSS de fora;
+  imagem da web não é colada; Markdown troca numeração por letra ou romano por decimal.
+  Prova: `tests/teste_pincel_colar.py` (255) e `tests/teste_exportar_web.py` (211).
+
+### Revisão > Comparar
+
+Abre um documento novo, sem salvar, com as diferenças como alterações controladas (autor "Comparação",
+com data). Compara por bloco, parágrafo e palavra; o original pode ser `.docx` ou `.odt` (opção
+Inverter); ignora maiúsculas e espaços se pedido; tabela é comparada célula a célula quando a grade
+tem o mesmo formato, senão entra ou sai inteira; imagens e objetos por hash de conteúdo. Diálogo de
+resumo, limites de tamanho e tempo com progresso e Cancelar. Achou e corrigiu um bug de
+`edicao/revisoes.py`: aceitar ou rejeitar uma tabela inteira juntava os parágrafos vizinhos.
+Aceitar tudo reproduz o revisado e rejeitar tudo o original. Limites: não compara formatação;
+equação (`m:oMath`) fica sem marca, com aviso; "Combinar" não foi feito; 20 MB por arquivo.
+Prova: `tests/teste_comparar.py` (221).
+
+### Layout de página: bordas, marca d'água, números de linha, data e hora, símbolo
+
+- **Bordas da Página** (Layout > Plano de Fundo da Página): `w:pgBorders` lido, gravado e pintado na tela,
+  no PDF e na impressão; Nenhuma, Caixa, Sombra, 3D e Personalizada, estilo, largura, cor, distância,
+  lados, medir da página ou do texto, páginas e seção ou documento inteiro. Borda de arte do Word e
+  lado não tocado voltam como estavam.
+- **Marca d'água** de texto ou imagem, gravada como o Word grava (`PowerPlusWaterMarkObject`, VML) em
+  todas as variantes de cabeçalho; a marca do Word agora é lida (antes saía como retângulo prata com
+  um aviso falso de caixa de texto).
+- **Números de linha** (Layout > Configurar Página): Nenhum, Contínua, Reiniciar por página ou seção,
+  Suprimir no parágrafo e Opções (início, intervalo, distância), desenhados na margem esquerda.
+- **Inserir > Data e hora** (formatos pt-BR, "Atualizar automaticamente" grava `DATE`/`TIME` com `\@`),
+  **Campo** (DATE, TIME, PAGE, NUMPAGES, NUMWORDS, FILENAME, AUTHOR, TITLE) e **Símbolo** (grade por
+  bloco do Unicode, código em hexadecimal, nome oficial e 16 recentes). O F9 passa a recalcular data,
+  hora, palavras, arquivo, autor e título.
+- Limites: borda de arte aparece como linha simples, sombra e 3D são aproximados; com borda medida a
+  partir do texto, cabeçalho e rodapé ficam fora do retângulo; bordas e números de linha não entram no
+  desfazer; números de linha não numeram tabelas, notas, caixas, cabeçalho nem rodapé e podem divergir
+  do Word numa quebra de linha; a marca d'água só entra nas variantes de cabeçalho existentes na hora;
+  o campo de data só se atualiza no F9 ou quando o Word abre; Símbolo sem troca de fonte nem Alt+código.
+  Prova: `tests/teste_pagina_visual.py` (369).
+
+Não foi aberto no Word.
+
 ## 0.1.43 - 2026-12-08
 
 Modelos de documento, propriedades do documento e proteção de edição.
