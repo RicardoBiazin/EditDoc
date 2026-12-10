@@ -933,10 +933,8 @@ def testar_data_hora_e_campos() -> None:
         # F9 recalcula
         antes = doc.toPlainText()
         n = ed.atualizar_campos_simples(painel, dh.ContextoDeResultado(dt.datetime(2027, 1, 2, 9, 5, 0)))
-        checa_igual(n, 2, "dois campos mudaram")
-        depois = doc.toPlainText()
-        checa("02/01/2027 09:05" in depois and "09:05" in depois and depois != antes,
-              "DATE e TIME recalculados")
+        checa_igual(n, 0, "DATE e TIME sao do F9 de campos_calculados: aqui nada muda")
+        checa_igual(doc.toPlainText(), antes, "o texto fica igual")
         checa_igual(ed.atualizar_campos_simples(painel, dh.ContextoDeResultado(dt.datetime(2027, 1, 2, 9, 5, 0))),
                     0, "de novo: nada mudou")
         # campos de documento

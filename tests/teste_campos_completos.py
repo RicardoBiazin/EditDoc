@@ -954,7 +954,7 @@ def _documento_de_calculados():
         Paragrafo(runs=[Run("COMPARE: "), *_campo_runs(" COMPARE 2 > 10 ", "?")]),
         Paragrafo(runs=[Run("Estranho: "), *_campo_runs(' DATE \\@ "EEEE" ', "mantido-1")]),
         Paragrafo(runs=[Run("Travado: "), *_campo_runs(" DATE ", "mantido-2", travado=True)]),
-        Paragrafo(runs=[Run("Autor: "), *_campo_runs(" AUTHOR ", "mantido-3")]),
+        Paragrafo(runs=[Run("Autor: "), *_campo_runs(" USERNAME ", "mantido-3")]),
     ]
     ps += _filler("p", 22)
     ps.append(Paragrafo(runs=[Run("Pagina: "), *_campo_runs(" PAGE \\* roman ", "i", sem_resultado=True)]))
@@ -1010,7 +1010,7 @@ def testar_f9_calculados() -> None:
             checa_igual(R("COMPARE"), "0", "COMPARE 2 > 10: 0")
             checa_igual(R("DATE", 2), "mantido-1", "DATE \\@ \"EEEE\" (formato que nao se entende): fica")
             checa_igual(R("DATE", 3), "mantido-2", "campo travado (fldLock): fica")
-            checa_igual(R("AUTHOR"), "mantido-3", "campo desconhecido: fica como veio")
+            checa_igual(R("USERNAME"), "mantido-3", "campo desconhecido: fica como veio")
             checa(mensagens and "campos calculados" in mensagens[-1], f"a barra de status diz: {mensagens[-1:]}")
             depois = doc.toPlainText()
             # Um Ctrl+Z desfaz tudo.

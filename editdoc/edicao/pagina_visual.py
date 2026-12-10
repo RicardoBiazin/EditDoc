@@ -359,7 +359,9 @@ def atualizar_campos_simples(painel, contexto: mod_dh.ContextoDeResultado) -> in
     trocas = []
     for ini, fim, campo in ed_sumario.campos(doc):
         pedido = mod_dh.ler_instrucao(campo.instrucao())
-        if pedido is None or pedido.tipo in ("PAGE", "NUMPAGES"):
+        # DATE, TIME, NUMWORDS e NUMCHARS sao do F9 de `campos_calculados` (relogio e contagem
+        # proprios, campo travado respeitado); aqui ficam so os que dependem da janela.
+        if pedido is None or pedido.tipo not in ("FILENAME", "AUTHOR", "TITLE"):
             continue
         novo = mod_dh.resultado(pedido, contexto)
         if plano[ini + 1:fim] != novo:
