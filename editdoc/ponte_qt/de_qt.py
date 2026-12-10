@@ -144,7 +144,8 @@ def imagem_do_formato(doc: QTextDocument, cf: QTextCharFormat) -> Imagem | None:
     return Imagem(dados=dados, formato=formato,
                   largura_emu=max(1, round(largura * EMU_POR_PX)),
                   altura_emu=max(1, round(altura * EMU_POR_PX)),
-                  descricao=fmt.toolTip() or "", recorte=recorte)
+                  descricao=fmt.toolTip() or "", recorte=recorte,
+                  decorativa=imagens.decorativa(fmt))
 
 
 def _run_direto(texto: str, cf: QTextCharFormat, sid_par, res) -> Run:

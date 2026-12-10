@@ -72,6 +72,7 @@ from editdoc.formato_docx import pacote as fx_pacote
 from editdoc.formato_docx import secoes as fx_secoes
 from editdoc.formato_docx import propriedades as fx_props
 from editdoc.formato_docx import revisoes as fx_revisoes
+from editdoc.formato_docx import texto_alternativo
 from editdoc.formato_docx.avisos import Aviso, Coletor
 from editdoc.formato_docx.erros import ErroDocx
 from editdoc.formato_docx.nomes import (A_NS, CP, CT_DOCUMENTO_MACRO, DC, DCT, MATH_NS, MC_NS,
@@ -1009,7 +1010,8 @@ def _ler_desenho(drawing, ctx: _Contexto) -> Imagem | None:
     doc_pr = quadro.find("{%s}docPr" % WP_NS)
     descricao = (doc_pr.get("descr") or "") if doc_pr is not None else ""
     return Imagem(dados=dados, formato=formato, largura_emu=cx, altura_emu=cy,
-                  descricao=descricao, recorte=recorte)
+                  descricao=descricao, recorte=recorte,
+                  decorativa=texto_alternativo.decorativa_de(doc_pr))
 
 
 def _runs_em(elemento, ctx: _Contexto, saida: list[Run]) -> None:

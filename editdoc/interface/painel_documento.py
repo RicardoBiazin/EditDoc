@@ -116,7 +116,7 @@ _SEM_QUEBRA = QTextFormat.PageBreakFlag.PageBreak_Auto
 #: Propriedades de imagem que nao podem passar para o texto digitado depois dela.
 _PROPS_IMAGEM = (QTextFormat.Property.ObjectType, QTextFormat.Property.ImageName,
                  QTextFormat.Property.ImageWidth, QTextFormat.Property.ImageHeight,
-                 QTextFormat.Property.TextToolTip)
+                 QTextFormat.Property.TextToolTip, pq_imagens.PROP_DECORATIVA)
 _IMG_HTML = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 #: Lado da alca de redimensionar imagem, em pixels de tela.
 ALCA_PX = 8.0
@@ -2062,6 +2062,28 @@ class PainelDocumento(VistaPaginas):
             self.mensagem.emit(str(erro))
             return False
         self._depois_de_mudar_objeto(final)
+        return True
+
+    def alvo_de_texto_alternativo(self):
+        """O que o comando "Texto alternativo" atinge agora (0.1.45): o objeto selecionado
+        sozinho (imagem, forma, caixa) ou a tabela do cursor; None se nenhum."""
+        from editdoc.edicao import texto_alternativo as ed_alt
+        return ed_alt.alvo_selecionado(self)
+
+    @_editavel
+    def aplicar_texto_alternativo(self, alvo, descricao: str, decorativa: bool = False,
+                                  titulo: str = "") -> bool:
+        """Grava o texto alternativo no alvo. Um passo de desfazer. True se gravou."""
+        from editdoc.edicao import texto_alternativo as ed_alt
+        final = ed_alt.gravar(self, alvo, descricao, decorativa, titulo)
+        if final is None:
+            return False
+        if alvo.tipo == "tabela":
+            self._limpar_cache()
+            self._depois_de_mover()
+            self.viewport().update()
+        else:
+            self._depois_de_mudar_objeto(final)
         return True
 
     def _cursor_do_mouse(self, p: QPointF) -> None:

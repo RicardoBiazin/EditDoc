@@ -89,6 +89,9 @@ class AtualizadorDeEstado(QObject):
         c.acao("repetir_cabecalho").setChecked(
             em_tabela and tabelas_layout.cabecalho_na_selecao(self._editor))
         c.acao("tamanho_imagem").setEnabled(imagens.imagem_selecionada(self._editor) is not None)
+        # Texto alternativo (0.1.45): imagem, forma ou caixa selecionada, ou o cursor numa tabela.
+        alvo_alt = getattr(self._editor, "alvo_de_texto_alternativo", None)
+        c.acao("texto_alternativo").setEnabled(alvo_alt is not None and alvo_alt() is not None)
         # Objeto selecionado (0.1.9): posicao, tamanho e quebra; a quebra atual fica marcada.
         quebra = getattr(self._editor, "quebra_do_selecionado", lambda: None)()
         for id_ in OBJETO:

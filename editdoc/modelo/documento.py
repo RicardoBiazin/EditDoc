@@ -85,6 +85,7 @@ class Imagem:
     largura_emu: int
     altura_emu: int
     descricao: str = ""  # texto alternativo (wp:docPr descr)
+    decorativa: bool = False  # "Marcar como decorativa" (0.1.45): descr vazio + adec:decorative
     # Recorte (0.1.5, a:srcRect): (esquerda, topo, direita, base) em milesimos de por cento
     # (100000 = 100%) cortados de cada lado. None = a imagem inteira.
     recorte: tuple | None = None

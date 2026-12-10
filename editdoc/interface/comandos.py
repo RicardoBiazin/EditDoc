@@ -322,6 +322,9 @@ DEFINICOES = (
     Definicao("mostrar_regua", "Régua", (), True, "Mostrar a régua"),
     Definicao("painel_navegacao", "Painel de Navegação", (), True,
               "Mostrar os títulos do documento"),
+    Definicao("estrutura_topicos", "Estrutura de tópicos", (),
+              dica="Mostrar os títulos em estrutura: recolher e expandir seções, promover, "
+                   "rebaixar e mover títulos"),
     Definicao("marcas_formatacao", "¶", ("Ctrl+Shift+8", "Ctrl+*", "Ctrl+Shift+*"), True,
               "Mostrar marcas de formatação (¶, espaços e tabulações)"),
     Definicao("zoom_100", "100%", (), dica="Zoom em 100%"),
@@ -381,6 +384,13 @@ DEFINICOES = (
     Definicao("comparar_documentos", "Comparar documentos...", (),
               dica="Comparar o documento aberto com outro: as diferenças viram alterações "
                    "controladas num documento novo"),
+    # Revisao: acessibilidade (0.1.45). Verificar so' le; o texto alternativo edita.
+    Definicao("verificar_acessibilidade", "Verificar acessibilidade", (),
+              dica="Lista o que dificulta a leitura por leitor de tela: imagens sem texto "
+                   "alternativo, tabelas sem cabeçalho, títulos fora de ordem, contraste e mais"),
+    Definicao("texto_alternativo", "Texto alternativo...", (),
+              dica="Descrição da imagem, forma, caixa ou tabela para o leitor de tela; "
+                   "também marca a imagem como decorativa"),
     # Referencias: notas de rodape e de fim (0.1.10).
     Definicao("inserir_nota_rodape", "Inserir nota de rodapé", ("Ctrl+Alt+F",),
               dica="Inserir nota de rodapé no cursor"),
@@ -554,7 +564,10 @@ REVISAO_DAS_ACOES = {"novo_comentario": "novo", "responder_comentario": "respond
                      "revisao_anterior": "revisao_anterior", "revisao_proxima": "revisao_proxima",
                      "painel_revisoes": "painel_revisoes",
                      # Comparar documentos (0.1.43).
-                     "comparar_documentos": "comparar"}
+                     "comparar_documentos": "comparar",
+                     # Acessibilidade do documento (0.1.45).
+                     "verificar_acessibilidade": "acessibilidade",
+                     "texto_alternativo": "texto_alternativo"}
 #: Modos de exibicao das revisoes (0.1.13): id da acao -> modo de `modelo/revisoes.py`.
 MODO_DAS_ACOES = {"modo_simples": "simples", "modo_todas": "todas", "modo_sem": "final",
                   "modo_original": "original"}
@@ -782,6 +795,7 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         "painel_estilos": lambda: _chamar(exibir, "painel_estilos"),
         "mostrar_regua": lambda: _chamar(exibir, "regua"),
         "painel_navegacao": lambda: _chamar(exibir, "navegacao"),
+        "estrutura_topicos": lambda: _chamar(exibir, "estrutura"),
         "marcas_formatacao": lambda: editor.definir_marcas(not editor.marcas_visiveis()),
         "marcadores": lambda: fmt.alternar_lista(editor, QTextListFormat.Style.ListDisc),
         "numeracao": lambda: fmt.alternar_lista(editor, QTextListFormat.Style.ListDecimal),

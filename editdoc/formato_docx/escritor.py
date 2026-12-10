@@ -101,6 +101,7 @@ from editdoc.formato_docx import pacote as fx_pacote
 from editdoc.formato_docx import secoes as fx_secoes
 from editdoc.formato_docx import propriedades as fx_props
 from editdoc.formato_docx import revisoes as fx_revisoes
+from editdoc.formato_docx import texto_alternativo
 from editdoc.formato_docx.avisos import Aviso, Coletor
 from editdoc.formato_docx.erros import ErroDocx
 from editdoc.formato_docx.nomes import (A_NS, CP, CT_APP, CT_CABECALHO, CT_CONFIG, CT_CORE,
@@ -389,6 +390,10 @@ def _desenho(r, imagem: Imagem, ctx: _Ctx) -> None:
     if imagem.descricao:
         limpo, _n = texto_gravavel(imagem.descricao)
         doc_pr.set("descr", limpo)
+    elif imagem.decorativa:
+        doc_pr.set("descr", "")
+    if imagem.decorativa:
+        texto_alternativo.marcar_decorativa(doc_pr, True)
     quadro = etree.SubElement(inline, wp("cNvGraphicFramePr"))
     etree.SubElement(quadro, a("graphicFrameLocks"), noChangeAspect="1")
     grafico = etree.SubElement(inline, a("graphic"))

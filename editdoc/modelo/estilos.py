@@ -407,6 +407,16 @@ def estilos_latentes() -> list[Estilo]:
     """Estilos internos do Word que o documento novo nao tem, mas que passam a existir quando
     sao usados (0.1.3): o "Hyperlink" do link inserido no EditDoc (cor e sublinhado do Word)."""
     return [
+        # Titulos 4 a 9 (0.1.45): o Word os cria ao usar; sem eles "Rebaixar" da estrutura de
+        # topicos nao teria para onde descer depois do Titulo 3.
+        *(Estilo(f"Heading{n}", f"heading {n}", baseado_em="Normal", proximo="Normal",
+                 prioridade=9, revelar_ao_usar=True, nivel=n - 1, extras=("keepNext", "keepLines"),
+                 paragrafo={"espaco_antes_tw": 40, "espaco_depois_tw": 0},
+                 caractere={"fonte": "Calibri Light",
+                            "cor_hex": _AZUL_TITULO if n in (4, 5) else
+                            (_AZUL_ESCURO if n in (6, 7) else "272727"),
+                            **({"italico": True} if n in (4, 7, 9) else {})})
+          for n in range(4, 10)),
         Estilo("Hyperlink", "Hyperlink", tipo="caractere", prioridade=99, revelar_ao_usar=True,
                caractere={"cor_hex": "0563C1", "sublinhado": True}),
         # Comentarios (0.1.6): a marca de referencia e o texto do comentario, como o Word cria.

@@ -151,7 +151,8 @@ def inserir_imagem(cursor: QTextCursor, imagem, link=None, extras=None, run=None
                                   getattr(imagem, "recorte", None))
     imagens.adicionar_recurso(cursor.document(), nome)
     fmt = imagens.formato_de_imagem(
-        nome, px_de_emu(imagem.largura_emu), px_de_emu(imagem.altura_emu), imagem.descricao)
+        nome, px_de_emu(imagem.largura_emu), px_de_emu(imagem.altura_emu), imagem.descricao,
+        getattr(imagem, "decorativa", False))
     if link is not None:
         fmt.setAnchor(True)
         fmt.setAnchorHref(link.href())
