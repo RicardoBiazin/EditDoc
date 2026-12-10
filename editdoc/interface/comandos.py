@@ -57,6 +57,10 @@ DEFINICOES = (
               dica="Exportar o documento como OpenDocument (LibreOffice)"),
     Definicao("exportar_txt", "Texto sem formatação (.txt)...", (),
               dica="Exportar só o texto do documento"),
+    Definicao("exportar_html", "Página da web (.html)...", (),
+              dica="Exportar como página da web de arquivo único, com as imagens dentro"),
+    Definicao("exportar_md", "Markdown (.md)...", (),
+              dica="Exportar como Markdown (títulos, ênfase, listas, tabelas simples e links)"),
     # Recursos que o documento tem e o EditDoc nao edita (0.1.19): a faixa so' mostra a perda.
     Definicao("objetos_preservados", "Objetos preservados...", (),
               dica="Lista dos recursos do documento que o EditDoc não edita"),
@@ -69,6 +73,19 @@ DEFINICOES = (
     Definicao("recortar", "Recortar", ("Ctrl+X",), dica="Recortar"),
     Definicao("copiar", "Copiar", ("Ctrl+C",), dica="Copiar"),
     Definicao("colar", "Colar", ("Ctrl+V",), dica="Colar"),
+    # Colar especial e Pincel de formatacao (0.1.43).
+    Definicao("colar_manter", "Manter a formatação de origem", (),
+              dica="Colar com a formatação que o texto tinha"),
+    Definicao("colar_mesclar", "Mesclar a formatação", (),
+              dica="Colar com a fonte, o tamanho e a cor do lugar, mantendo negrito, itálico e links"),
+    Definicao("colar_texto", "Manter somente o texto", ("Ctrl+Shift+V",),
+              dica="Colar só o texto, sem formatação"),
+    Definicao("colar_especial", "Colar especial...", ("Ctrl+Alt+V",),
+              dica="Escolher como colar"),
+    Definicao("pincel", "Pincel de formatação", ("Ctrl+Shift+C",), True,
+              dica="Copiar a formatação do texto e aplicar a outro trecho"),
+    Definicao("pincel_fixo", "Pincel de formatação (vários trechos)", (),
+              dica="Copiar a formatação e aplicar a vários trechos, até o Esc"),
     Definicao("selecionar_tudo", "Selecionar tudo", ("Ctrl+A",), dica="Selecionar tudo"),
     Definicao("localizar", "Localizar", ("Ctrl+F",), dica="Localizar"),
     Definicao("substituir", "Substituir", ("Ctrl+H",), dica="Substituir"),
@@ -535,7 +552,7 @@ FORMATACAO_RASTREADA = {
 #: Comandos de arquivo: quem os executa e' a janela. Ver `ao_arquivo` em Comandos.
 ARQUIVO = ("novo", "abrir", "salvar", "salvar_como", "fechar", "imprimir",
            "visualizar_impressao", "exportar_pdf", "exportar_odt", "exportar_txt",
-           "objetos_preservados",
+           "exportar_html", "exportar_md", "objetos_preservados",
            "opcoes", "recuperar")
 
 
@@ -659,6 +676,12 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         "recortar": editor.cut,
         "copiar": editor.copy,
         "colar": editor.paste,
+        "colar_manter": lambda: editor.colar_como("manter"),
+        "colar_mesclar": lambda: editor.colar_como("mesclar"),
+        "colar_texto": lambda: editor.colar_como("texto"),
+        "colar_especial": lambda: _chamar(inserir, "colar_especial"),
+        "pincel": lambda: editor.alternar_pincel(),
+        "pincel_fixo": lambda: editor.iniciar_pincel(True),
         "selecionar_tudo": editor.selectAll,
         "localizar": ao_localizar,
         "substituir": ao_substituir,
@@ -783,6 +806,10 @@ class Comandos(QObject):
                 self._grupo_espacamento.addAction(acao)
             if definicao.id in MODO_DAS_ACOES:
                 self._grupo_modo.addAction(acao)
+        # 0.1.43: o botao do Pincel acompanha o estado do painel (ligar, usar, Esc).
+        pincel = getattr(editor, "pincelAlterado", None)
+        if pincel is not None:
+            pincel.connect(self._acoes["pincel"].setChecked)
 
     def _executar(self, id_: str) -> None:
         if id_ in FORMATACAO_RASTREADA:

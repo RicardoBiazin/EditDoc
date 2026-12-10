@@ -56,7 +56,7 @@ MINIATURAS_MINIMAS = 2
 
 #: Rotulo curto de cada botao. O que nao esta aqui usa o texto da acao.
 ROTULOS = {
-    "colar": "Colar", "recortar": "Recortar", "copiar": "Copiar",
+    "colar": "Colar", "recortar": "Recortar", "copiar": "Copiar", "pincel": "Pincel",
     "negrito": "N", "italico": "I", "sublinhado": "S", "tachado": "Tachado",
     "subscrito": "X₂", "sobrescrito": "X²", "aumentar_fonte": "A▲",
     "diminuir_fonte": "A▼", "limpar_formatacao": "Limpar",
@@ -141,8 +141,39 @@ class BotaoAcao(QToolButton):
         self.setChecked(self._acao.isChecked())
 
 
+class BotaoPincel(BotaoAcao):
+    """O botao do Pincel: um clique liga para um uso; o duplo clique deixa ligado ate' o Esc."""
+
+    def __init__(self, acao: QAction, acao_fixa: QAction, rotulo: str | None = None) -> None:
+        super().__init__(acao, rotulo)
+        self._acao_fixa = acao_fixa
+        self.setToolTip(f"{acao.toolTip()}. Duplo clique: vários trechos, até o Esc")
+
+    def mouseDoubleClickEvent(self, ev) -> None:  # noqa: N802 - nome do Qt
+        # Sem chamar o pai: o segundo clique nao desliga o que o primeiro ligou.
+        self._acao_fixa.trigger()
+        ev.accept()
+
+
 def _botao(comandos: Comandos, id_: str) -> BotaoAcao:
+    if id_ == "pincel":
+        return BotaoPincel(comandos.acao("pincel"), comandos.acao("pincel_fixo"), ROTULOS.get(id_))
     return BotaoAcao(comandos.acao(id_), ROTULOS.get(id_))
+
+
+def _botao_colar(comandos: Comandos) -> BotaoAcao:
+    """Colar (0.1.43): o clique cola do jeito das Opcoes; a seta abre os modos e o Colar especial."""
+    c = comandos
+    botao = _botao(c, "colar")
+    menu = QMenu(botao)
+    for i in ("colar_manter", "colar_mesclar", "colar_texto"):
+        menu.addAction(c.acao(i))
+    menu.addSeparator()
+    menu.addAction(c.acao("colar_especial"))
+    botao.setMenu(menu)
+    botao.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+    botao.setAccessibleDescription(f"{botao.accessibleDescription()}. A seta abre os modos de colar.")
+    return botao
 
 
 #: Nome falado do botao de menu cujo rotulo e' abreviado.
@@ -480,8 +511,12 @@ class Faixa(QFrame):
             [_botao(c, i) for i in ("alinhar_esquerda", "centralizar", "alinhar_direita",
                                     "justificar", "marcas_formatacao")])
         clipboard = GrupoFaixa(
-            "Área de transferência", _linha([_botao(c, i) for i in ("colar", "recortar", "copiar")]),
-            _menu("Transf.", [c.acao(i) for i in ("colar", "recortar", "copiar")]))
+            "Área de transferência",
+            _duas_linhas([_botao_colar(c), _botao(c, "recortar")],
+                         [_botao(c, "copiar"), _botao(c, "pincel")]),
+            _menu("Transf.", [c.acao(i) for i in (
+                "colar", "colar_manter", "colar_mesclar", "colar_texto", "colar_especial",
+                "recortar", "copiar", "pincel", "pincel_fixo")]))
         fonte = GrupoFaixa(
             "Fonte", fonte_corpo,
             _menu("Fonte", [c.acao(i) for i in (

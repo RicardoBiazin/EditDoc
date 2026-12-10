@@ -36,6 +36,7 @@ LIMITE_RECENTES = 50
 PAPEIS = ("A4", "Carta", "Ofício")
 UNIDADES = ("cm", "pol")
 TEMAS = ("sistema", "claro", "escuro")
+MODOS_DE_COLAR = ("manter", "mesclar", "texto")
 
 
 def padrao() -> dict:
@@ -61,6 +62,9 @@ def padrao() -> dict:
         # que o arquivo marca (w:lang) e, na falta, pt-BR; senao, a etiqueta do idioma ("en-US").
         "ortografia_ligada": True,
         "ortografia_idioma": "auto",
+        # Colar (0.1.43): como o Ctrl+V cola. "manter" (formatacao de origem), "mesclar" (fonte,
+        # tamanho e cor do lugar) ou "texto" (so' o texto).
+        "colar_padrao": "manter",
     }
 
 
@@ -87,6 +91,7 @@ _VALIDOS = {
     "nome_usuario": _texto_valido(255),
     "iniciais": _texto_valido(9),
     "ortografia_idioma": lambda v: v == "auto" or normalizar_etiqueta(v) == v,
+    "colar_padrao": lambda v: v in MODOS_DE_COLAR,
 }
 
 

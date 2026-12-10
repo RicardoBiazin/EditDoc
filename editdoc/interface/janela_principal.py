@@ -153,6 +153,8 @@ class JanelaPrincipal(QMainWindow):
                                      "exportar_pdf": self.exportar_pdf,
                                      "exportar_odt": self.exportar_odt,
                                      "exportar_txt": self.exportar_txt,
+                                     "exportar_html": self.exportar_html,
+                                     "exportar_md": self.exportar_md,
                                      "opcoes": self.opcoes,
                                      "recuperar": self._recuperar,
                                      "objetos_preservados": self.mostrar_objetos_preservados,
@@ -179,6 +181,7 @@ class JanelaPrincipal(QMainWindow):
                                      "remover_link": self._remover_link,
                                      "abrir_link": self._abrir_link,
                                      "valor_numeracao": self._definir_valor_numeracao,
+                                     "colar_especial": self.colar_especial,
                                      "formato_lista": lambda: self.editar_definicao_lista("formato"),
                                      "recuos_lista": lambda: self.editar_definicao_lista("recuos"),
                                      "opcoes_notas": self.opcoes_notas,
@@ -357,6 +360,7 @@ class JanelaPrincipal(QMainWindow):
         self.painel.paginaAlterada.connect(self.recuperacao.alterou)
         self.regua.definir_unidade(cfg.get("unidade_regua", "cm"))
         self.painel.ortografia.aplicar_preferencias(cfg)
+        self.painel.definir_modo_colar(cfg.get("colar_padrao", "manter"))  # 0.1.43
         # Acessibilidade (M8): nomes, teclado da faixa (Alt, F10) e o documento.
         self.teclado_faixa = acessibilidade.preparar_janela(self)
         self._atualizar_titulo()
@@ -382,6 +386,8 @@ class JanelaPrincipal(QMainWindow):
         self.revisoes.definir_autor(autor_das_preferencias(cfg)[0])
         # Corretor ortografico (0.1.36): ligar e desligar e o idioma valem na hora.
         self.painel.ortografia.aplicar_preferencias(cfg)
+        # Colar (0.1.43): o modo do Ctrl+V.
+        self.painel.definir_modo_colar(cfg.get("colar_padrao", "manter"))
 
     def opcoes(self) -> bool:
         """Arquivo > Opções: mostra, grava e aplica as preferencias. True se mudou."""
@@ -866,6 +872,14 @@ class JanelaPrincipal(QMainWindow):
         if ok:
             self._alterar_pagina(replace(atual, numero_inicial=valor))
         self.painel.setFocus()
+
+    def colar_especial(self) -> bool:
+        """Ctrl+Alt+V: pergunta como colar e cola (0.1.43). True se colou."""
+        modo = dialogos_modais.pedir_modo_colar(self, self.painel.modo_colar_padrao)
+        if modo is not None:
+            self.painel.colar_como(modo)
+        self.painel.setFocus()
+        return modo is not None
 
     def _definir_valor_numeracao(self) -> None:
         """Definir valor de numeracao (0.1.4): o numero do item do cursor."""
@@ -1487,6 +1501,55 @@ class JanelaPrincipal(QMainWindow):
                 + "".join(f"\n\n- {a.texto}" if i == 0 else f"\n- {a.texto}"
                           for i, a in enumerate(avisos)))
         return True
+
+    def _exportar_web(self, titulo: str, rotulo: str, sugestao: str, pedir, escrever) -> bool:
+        """Exportar para a web (HTML e Markdown): o documento da tela num arquivo que nao e' o
+        documento. O arquivo e' uma copia (o documento fica aberto, com o mesmo caminho); o que o
+        formato nao leva vem num aviso depois de gravar."""
+        destino = pedir(self, sugestao)
+        if not destino:
+            return False
+        alvo = pathlib.Path(destino)
+        try:
+            dados, avisos = escrever(self._modelo_atual())
+        except ErroDocx as erro:
+            log.error("montagem de %s falhou: %s", rotulo, erro)
+            dialogos_modais.avisar(self, titulo, f"Não foi possível montar o arquivo {rotulo}: o "
+                                   "documento tem uma estrutura que o EditDoc não consegue "
+                                   "exportar nesse formato.")
+            return False
+        try:
+            gravacao.gravar_bytes(alvo, dados)
+        except (gravacao.SemEspaco, gravacao.FalhaNaTroca, gravacao.DestinoInvalido) as erro:
+            dialogos_modais.avisar(self, titulo, str(erro))
+            return False
+        except OSError as erro:
+            log.error("exportacao de %s para %s falhou: %s", rotulo, alvo, erro)
+            dialogos_modais.avisar(self, titulo, "Não foi possível gravar o arquivo. Verifique "
+                                   "se ele não está aberto em outro programa e se há espaço em "
+                                   "disco. Um arquivo que já existia NÃO foi alterado.")
+            return False
+        self.statusBar().showMessage(f"{titulo.removeprefix('Exportar ')} exportado: {alvo.name}",
+                                     6000)
+        if avisos:
+            dialogos_modais.mostrar_detalhes(
+                self, titulo,
+                f"\"{alvo.name}\" foi gravado, mas o formato {rotulo} não leva tudo:"
+                + "".join(f"\n\n- {a.texto}" if i == 0 else f"\n- {a.texto}"
+                          for i, a in enumerate(avisos)))
+        return True
+
+    def exportar_html(self) -> bool:
+        """Arquivo > Exportar > Pagina da web (.html): arquivo unico, imagens dentro, sem script."""
+        from editdoc.formato_web import escritor_html
+        return self._exportar_web("Exportar página da web", ".html", self._sugestao(".html"),
+                                  dialogos_modais.pedir_salvar_html, escritor_html.escrever)
+
+    def exportar_md(self) -> bool:
+        """Arquivo > Exportar > Markdown (.md): titulos, enfase, listas, tabelas simples e links."""
+        from editdoc.formato_web import escritor_md
+        return self._exportar_web("Exportar Markdown", ".md", self._sugestao(".md"),
+                                  dialogos_modais.pedir_salvar_md, escritor_md.escrever)
 
     def exportar_txt(self) -> bool:
         """Arquivo > Exportar > Texto sem formatacao: so' o texto do corpo, em UTF-8."""
