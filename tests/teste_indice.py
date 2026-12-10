@@ -10,7 +10,7 @@
 - atualizar e F9: o resultado refeito, um desfazer, "ja' estava certo" nao mexe no documento;
 - salvar e reabrir: validador, begin/separate/end, instrText com xml:space, w:vanish no XE, o XE sem
   separate, a conferencia pos-gravacao, mesmos bytes ao regravar;
-- documento do Word: XE e INDEX voltam como vieram (c14n); com opcao que o EditDoc nao entende (\\e, \\h
+- documento do Word: XE e INDEX voltam como vieram (c14n); com opcao que o EditDoc nao entende (\\s, \\d, \\h
   de outro formato) o indice fica como veio e a barra de status diz por que;
 - faixa e dialogos: nomes de todo controle e os comandos da aba Referencias.
 """
@@ -88,7 +88,7 @@ def testar_modelo() -> None:
     for boa in (mod.INSTRUCAO_PADRAO, ' INDEX \\z "1046" ', ' INDEX \\h "A" \\c "3" \\z "1046" ',
                 ' INDEX \\h "" '):
         checa_igual(mod.reconstruivel(boa), "", f"o EditDoc refaz: {boa.strip()}")
-    for opcao in "bdefgklprsy":
+    for opcao in "dsy":  # campos2: \b \e \f \g \k \l \p \r passaram a ser refeitos
         motivo = mod.reconstruivel(f' INDEX \\{opcao} "x" \\h "A" ')
         checa(f"\\{opcao}" in motivo and "não reconstrói" in motivo, f"nao refaz \\{opcao}")
     checa("\\h" in mod.reconstruivel(' INDEX \\h "—A—" '), "nao refaz \\h de outro formato")
@@ -816,7 +816,7 @@ def testar_documento_do_word() -> None:
         _fechar(gerente)
 
     # Opcao que o EditDoc nao entende: o indice fica como veio e a barra de status diz por que.
-    for instr in (' INDEX \\e "\t" \\h "A" ', ' INDEX \\h "—A—" ', ' INDEX \\r \\h "A" '):
+    for instr in (' INDEX \\s "Cap" \\h "A" ', ' INDEX \\h "—A—" ', ' INDEX \\d "-" \\h "A" '):
         origem = fx.docx_com_xml(_corpo_do_word(instr, "A|ágata, 9"))
         with pasta_temporaria() as tmp:
             arquivo = tmp / "estranho.docx"

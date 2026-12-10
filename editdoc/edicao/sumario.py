@@ -13,6 +13,10 @@ Word); o `\\t` (estilos extras) e o `\\b` (trecho de um marcador) entram nas ent
 "Figura"`) usa o mesmo caminho: as entradas sao os paragrafos que tem um campo SEQ do rotulo, no
 estilo "table of figures", com o marcador `_Toc` no paragrafo da legenda.
 
+campos2: as entradas TC (`TC "Texto" \\f T \\l 2 \\n`, Marcar entrada de sumario) entram no `TOC \\f`
+e `\\l` na ordem do documento, junto dos titulos; o marcador `_Toc` da entrada TC envolve o proprio
+campo. `\\a` (indice sem rotulo e numero): so' o texto depois do SEQ.
+
 Atualizar o sumario inteiro: o resultado do campo (o que fica entre as marcas de inicio e fim) e'
 refeito a partir dos titulos de agora; o codigo do campo fica como estava. Atualizar so' os
 numeros: o resultado de cada PAGEREF dentro do sumario vira a pagina do marcador dele.
@@ -32,6 +36,7 @@ nao manda atualizar.
 from __future__ import annotations
 
 import zlib
+from typing import NamedTuple
 
 from PySide6.QtGui import QTextBlockFormat, QTextCharFormat, QTextCursor, QTextFormat
 
@@ -44,6 +49,7 @@ from editdoc.ponte_qt import estilos as pq_estilos
 from editdoc.ponte_qt import links as pq_links
 from editdoc.ponte_qt import listas as pq_listas
 from editdoc.ponte_qt import marcas as pq_marcas
+from editdoc.ponte_qt import propriedades as pq_props
 from editdoc.ponte_qt import secoes as pq_secoes
 
 #: Rodadas de correcao dos numeros: o numero novo pode mudar a largura da linha e, raramente,
@@ -190,12 +196,44 @@ def _nomes_do_estilo(estilos, sid: str | None) -> tuple:
     return tuple({e.nome.lower(), e.nome_exibido().lower(), e.id.lower()})
 
 
+class Achado(NamedTuple):
+    """Uma entrada do sumario: (bloco, nivel 1-9, texto, numero de lista) e, campos2, `tc` = (inicio,
+    fim) do campo TC de onde ela vem (None no titulo) e `sem_pagina` (TC \\n)."""
+    bloco: object
+    nivel: int
+    texto: str
+    numero: str
+    tc: tuple | None = None
+    sem_pagina: bool = False
+
+
+def entradas_tc(doc, opcoes: mod.Opcoes, fora: tuple[int, int] | None = None,
+                limite: tuple[int, int] | None = None) -> dict[int, list]:
+    """numero do bloco -> [(inicio, fim, Tc)] das entradas TC que o sumario `opcoes` usa."""
+    saida: dict[int, list] = {}
+    if not opcoes.tc:
+        return saida
+    for ini, fim, campo in campos(doc):
+        if not mod.eh_tc(campo):
+            continue
+        tc = mod.ler_tc(campo.instrucao())
+        if tc is None or not opcoes.inclui_tc(tc):
+            continue
+        if fora is not None and fora[0] <= ini <= fora[1]:
+            continue
+        if limite is not None and not (limite[0] <= ini <= limite[1]):
+            continue
+        saida.setdefault(doc.findBlock(ini).blockNumber(), []).append((ini, fim, tc))
+    return saida
+
+
 def titulos(doc, opcoes: mod.Opcoes, fora: tuple[int, int] | None = None) -> list:
-    """(bloco, nivel 1-9, texto, numero de lista) das entradas, fora do intervalo `fora`.
+    """Os `Achado` (bloco, nivel 1-9, texto, numero de lista) das entradas, fora do intervalo `fora`.
 
     Entra o bloco que e' titulo dentro dos niveis (\\o, \\u), que tem um estilo do \\t, ou que
-    tem um campo SEQ do rotulo do \\c (nivel 1, o texto e' o paragrafo inteiro). Com \\b, so' os
-    blocos dentro do marcador."""
+    tem um campo SEQ do rotulo do \\c ou \\a (nivel 1, o texto e' o paragrafo inteiro, ou o que vem
+    depois do SEQ com \\a), e (\\f, \\l) cada campo TC do tipo e dos niveis pedidos, na ordem do
+    documento. Com \\b, so' os blocos dentro do marcador."""
     limite = None
     if opcoes.marcador:
         limite = intervalos_de_marcadores(doc).get(opcoes.marcador)
@@ -203,6 +241,7 @@ def titulos(doc, opcoes: mod.Opcoes, fora: tuple[int, int] | None = None) -> lis
             return []
     com_seq = blocos_com_seq(doc, opcoes.rotulo) if opcoes.rotulo else {}
     estilos = pq_estilos.catalogo(doc) if opcoes.estilos else None
+    tcs = entradas_tc(doc, opcoes, fora, limite)
     saida = []
     bloco = doc.begin()
     while bloco.isValid():
@@ -221,14 +260,20 @@ def titulos(doc, opcoes: mod.Opcoes, fora: tuple[int, int] | None = None) -> lis
                 n = opcoes.nivel_do_estilo(*_nomes_do_estilo(estilos, sid))
                 if n is not None:
                     entrada = (n, True)
-            texto = mod.texto_do_titulo(bloco.text()) if entrada else ""
+            bruto = bloco.text()
+            if entrada and opcoes.sem_rotulo and opcoes.rotulo:
+                depois = com_seq[bloco.blockNumber()][0][1] + 1 - bloco.position()
+                bruto = bruto[max(0, depois):].lstrip("  .:–—-")
+            texto = mod.texto_do_titulo(bruto) if entrada else ""
             if texto:
                 numero = numero_da_lista(doc, bloco.blockNumber()) if entrada[1] else ""
-                saida.append((bloco, entrada[0], texto, numero))
+                saida.append(Achado(bloco, entrada[0], texto, numero))
+            for t_ini, t_fim, tc in tcs.get(bloco.blockNumber(), ()):
+                saida.append(Achado(bloco, tc.nivel, tc.texto, "", (t_ini, t_fim), tc.sem_pagina))
         if len(saida) >= mod.LINHAS_MAXIMAS:
             break
         bloco = bloco.next()
-    return saida
+    return saida[:mod.LINHAS_MAXIMAS]
 
 
 # -- pagina -------------------------------------------------------------------------------------
@@ -260,6 +305,15 @@ def formato_limpo(fmt) -> QTextCharFormat:
 
 
 _formato_limpo = formato_limpo
+
+
+def formato_de_marca_oculta(cursor: QTextCursor) -> QTextCharFormat:
+    """O formato das marcas de um campo oculto (XE, TC): o texto do vizinho sem objeto nem
+    formatacao propria, com `w:vanish`."""
+    cf = formato_limpo(cursor.charFormat())
+    pq_props.tirar_rpr(cf)
+    cf.setProperty(pq_props.PROP_RPR_EXTRA, pq_props.rpr_com_oculto(None, True))
+    return cf
 
 
 def _extras_da_tabulacao(pos_tw: int, esquerda_tw: int | None = None) -> str | None:
@@ -367,13 +421,39 @@ def _escrever(cursor: QTextCursor, paragrafos: list[Paragrafo], res) -> None:
         para_qt._escrever_paragrafo(cursor, p, res)
 
 
+def _inicios_de_toc(doc) -> dict[int, str]:
+    """posicao do inicio -> nome de cada marcador `_Toc` do documento."""
+    return {pos: m.nome for pos, m in pq_marcas.posicoes_de_marcadores(doc)
+            if m.tipo == "inicio" and m.nome.startswith(mod.PREFIXO_MARCADOR)}
+
+
 def _entradas(editor, achados: list, usados: set) -> tuple[list, list]:
     """(entradas, [(cursor no comeco do titulo, nome novo)]): o marcador do titulo (o `_Toc` que
     ele ja' tem ou um nome novo) e a pagina de agora. O cursor acompanha as edicoes seguintes (o
     QTextBlock nao: partir o bloco no comeco do titulo deixaria a referencia no pedaco vazio, e o
-    paragrafo novo criado ali empurra o cursor para o texto do titulo)."""
+    paragrafo novo criado ali empurra o cursor para o texto do titulo). A entrada TC leva
+    (cursor antes do campo, nome novo, cursor depois dele): o marcador envolve o campo."""
     entradas, marcar = [], []
-    for k, (bloco, nivel, texto, numero) in enumerate(achados):
+    inicios = None
+    for k, achado in enumerate(achados):
+        bloco, nivel, texto, numero = achado[:4]
+        tc = achado.tc if isinstance(achado, Achado) else None
+        if tc is not None:
+            doc = bloco.document()
+            if inicios is None:
+                inicios = _inicios_de_toc(doc)
+            nome = inicios.get(tc[0] - 1)
+            if nome is None:
+                nome = mod.nome_de_marcador(usados, semente=zlib.crc32(f"{k}:{texto}".encode()))
+                antes, depois = QTextCursor(doc), QTextCursor(doc)
+                antes.setPosition(tc[0])
+                depois.setPosition(tc[1] + 1)
+                antes.setKeepPositionOnInsert(True)
+                depois.setKeepPositionOnInsert(True)
+                marcar.append((antes, nome, depois))
+            entradas.append(mod.Entrada(texto, nivel, nome, pagina_de(editor, tc[0]), "",
+                                        achado.sem_pagina))
+            continue
         nome = _toc_do_bloco(bloco)
         if nome is None:
             nome = mod.nome_de_marcador(usados, semente=zlib.crc32(f"{k}:{texto}".encode()))
@@ -384,8 +464,22 @@ def _entradas(editor, achados: list, usados: set) -> tuple[list, list]:
 
 
 def _marcar_titulos(doc, marcar: list, res) -> None:
-    """Poe o marcador `_Toc` novo em volta do texto de cada titulo (antes da quebra de secao)."""
-    for cursor, nome in marcar:
+    """Poe o marcador `_Toc` novo em volta do texto de cada titulo (antes da quebra de secao) ou,
+    na entrada TC, em volta do campo."""
+    for item in marcar:
+        cursor, nome = item[0], item[1]
+        if len(item) == 3:
+            bloco = doc.findBlock(cursor.position())
+            if not bloco.isValid():
+                continue
+            sid = pq_estilos.estilo_do_bloco(bloco.blockFormat())
+            base = pq_estilos.formato_de_caractere(res.caractere(sid, None))
+            c = QTextCursor(doc)
+            c.setPosition(item[2].position())
+            pq_marcas.inserir(c, Marcador("fim", nome), base)
+            c.setPosition(cursor.position())
+            pq_marcas.inserir(c, Marcador("inicio", nome), base)
+            continue
         bloco = doc.findBlock(cursor.position())
         if not bloco.isValid():
             continue
@@ -483,6 +577,38 @@ def inserir(editor, rotulo: str | None = None, com_titulo: bool = False) -> bool
     _depois(editor)
     _recado(editor, f"{_nome_do_indice(opcoes)} inserido com {len(entradas)} "
                     f"{'entrada' if len(entradas) == 1 else 'entradas'}.")
+    return True
+
+
+def marcar_entrada(editor, texto: str, nivel: int = 1, tipo: str = "",
+                   sem_pagina: bool = False) -> bool:
+    """Marca a entrada do sumario (campo TC oculto, sem resultado) depois da selecao (ou no
+    cursor). Um passo de desfazer. So' entra num `TOC \\f` ou `\\l` (Atualizar sumario). False
+    (com o motivo) se nao pode."""
+    if not _no_corpo(editor):
+        _recado(editor, "A entrada do sumário só pode ser marcada no texto do documento (não no "
+                        "cabeçalho, no rodapé nem numa nota).")
+        return False
+    texto = mod.limpar_texto_tc(texto)
+    if not texto:
+        _recado(editor, "Escreva o texto da entrada do sumário.")
+        return False
+    doc = editor.documento_corpo()
+    pos = editor.textCursor().selectionEnd()
+    instrucao = mod.instrucao_tc(texto, nivel, tipo, sem_pagina)
+    c = QTextCursor(doc)
+    c.setPosition(pos)
+    c.beginEditBlock()
+    cf = formato_de_marca_oculta(c)
+    pq_marcas.inserir(c, MarcaCampo("inicio", mod.campo_tc_entrada(instrucao)), cf)
+    pq_marcas.inserir(c, MarcaCampo("fim"), cf)
+    c.endEditBlock()
+    final = QTextCursor(doc)
+    final.setPosition(c.position())
+    editor.setTextCursor(final)
+    _depois(editor)
+    lido = mod.ler_tc(instrucao)
+    _recado(editor, f"Entrada de sumário marcada: {texto} (nível {lido.nivel if lido else nivel}).")
     return True
 
 

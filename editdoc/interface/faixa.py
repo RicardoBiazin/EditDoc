@@ -651,11 +651,12 @@ class Faixa(QFrame):
             f"{atualizar.accessibleDescription()}. A seta abre Atualizar só os números de página.")
         sumario = GrupoFaixa(
             "Sumário", _duas_linhas(
-                [_menu("Sumário", [c.acao("inserir_sumario"), c.acao("inserir_sumario_com_titulo")])],
+                [_menu("Sumário", [c.acao("inserir_sumario"), c.acao("inserir_sumario_com_titulo"),
+                                   c.acao("marcar_entrada_sumario")])],
                 [atualizar]),
             _menu("Sumário", [c.acao(i) for i in (
-                "inserir_sumario", "inserir_sumario_com_titulo", "atualizar_sumario",
-                "atualizar_numeros_sumario")]))
+                "inserir_sumario", "inserir_sumario_com_titulo", "marcar_entrada_sumario",
+                "atualizar_sumario", "atualizar_numeros_sumario")]))
         indice = _menu("Índice de Ilustrações", [c.acao(i) for i in (
             "inserir_indice_ilustracoes", "atualizar_indice_ilustracoes",
             "atualizar_numeros_indice_ilustracoes")])

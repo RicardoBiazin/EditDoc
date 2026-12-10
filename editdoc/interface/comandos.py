@@ -383,6 +383,9 @@ DEFINICOES = (
               dica="Atualizar só os números de página do sumário, sem mexer nas entradas"),
     Definicao("inserir_sumario_com_titulo", "Inserir sumário com título", (),
               dica="Inserir o sumário com o título \"Sumário\" (estilo Título do Sumário) em cima"),
+    Definicao("marcar_entrada_sumario", "Marcar entrada de sumário...", ("Alt+Shift+O",),
+              dica="Marcar uma entrada do sumário (campo TC oculto) depois da seleção, com nível e "
+                   "tipo; entra no sumário com as opções \\f ou \\l"),
     # Referencias: legendas, indice de ilustracoes e referencia cruzada (0.1.37).
     Definicao("inserir_legenda", "Inserir legenda...", (),
               dica="Inserir uma legenda (Figura 1, Tabela 1, Equação 1) acima ou abaixo da "
@@ -762,6 +765,7 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     executores["atualizar_sumario"] = lambda: ed_sumario.atualizar(editor)
     executores["atualizar_numeros_sumario"] = lambda: ed_sumario.atualizar(editor, so_numeros=True)
     executores["inserir_sumario_com_titulo"] = lambda: ed_sumario.inserir(editor, com_titulo=True)
+    executores["marcar_entrada_sumario"] = lambda: _chamar(inserir, "entrada_sumario")
     executores["inserir_legenda"] = lambda: _chamar(inserir, "legenda")
     executores["inserir_indice_ilustracoes"] = lambda: _chamar(inserir, "indice_ilustracoes")
     executores["atualizar_indice_ilustracoes"] = lambda: ed_sumario.atualizar(editor, figuras=True)
