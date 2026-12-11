@@ -466,6 +466,10 @@ def estilos_latentes() -> list[Estilo]:
                prioridade=99, revelar_ao_usar=True,
                paragrafo={"espaco_antes_tw": 240, "espaco_depois_tw": 120},
                caractere={"negrito": True}),
+        # Bibliografia (citacoes): uma referencia por paragrafo, linha em branco entre elas.
+        Estilo("Bibliography", "Bibliography", baseado_em="Normal", proximo="Normal",
+               prioridade=37, revelar_ao_usar=True,
+               paragrafo={"espaco_depois_tw": 240, "espacamento_linha_pct": 100}),
     ]
 
 
