@@ -406,6 +406,7 @@ class JanelaPrincipal(QMainWindow):
         self.regua.definir_unidade(cfg.get("unidade_regua", "cm"))
         self.painel.ortografia.aplicar_preferencias(cfg)
         self.painel.definir_modo_colar(cfg.get("colar_padrao", "manter"))  # 0.1.43
+        self.painel.autocorrecao.aplicar_preferencias(cfg)  # 0.1.48
         # Acessibilidade (M8): nomes, teclado da faixa (Alt, F10) e o documento.
         self.teclado_faixa = acessibilidade.preparar_janela(self)
         self._atualizar_titulo()
@@ -433,6 +434,8 @@ class JanelaPrincipal(QMainWindow):
         self.painel.ortografia.aplicar_preferencias(cfg)
         # Colar (0.1.43): o modo do Ctrl+V.
         self.painel.definir_modo_colar(cfg.get("colar_padrao", "manter"))
+        # AutoCorrecao (0.1.48): vale na hora, com as listas novas.
+        self.painel.autocorrecao.aplicar_preferencias(cfg)
 
     def opcoes(self) -> bool:
         """Arquivo > Opções: mostra, grava e aplica as preferencias. True se mudou."""

@@ -72,9 +72,11 @@ from editdoc.edicao import listas as ed_listas
 from editdoc.edicao import pincel as ed_pincel
 from editdoc.edicao import revisoes as ed_revisoes
 from editdoc.edicao import tabelas as ed_tabelas
+from editdoc.interface.autocorrecao import AutoCorrecao
 from editdoc.interface.cabecalhos import FaixaQt
 from editdoc.interface.cursor_pincel import cursor_pincel
 from editdoc.interface.ortografia import Ortografia
+from editdoc.interface.partes_rapidas import PartesRapidas
 from editdoc.interface.realce_busca import RealceDeBusca
 from editdoc.interface.vista_paginas import VistaPaginas, origem_da_faixa
 from editdoc.interface.layout_paginado import LayoutPaginado, retangulo_cursor_em
@@ -222,6 +224,9 @@ class PainelDocumento(VistaPaginas):
         layout.faixas.alterado.connect(self._faixa_alterada)
         #: Corretor ortografico (0.1.36): sublinhado, menu e F7 (interface/ortografia.py).
         self.ortografia = Ortografia(self)
+        #: AutoCorrecao ao digitar (0.1.48, interface/autocorrecao.py) e Partes Rapidas (F3).
+        self.autocorrecao = AutoCorrecao(self)
+        self.partes_rapidas = PartesRapidas(self)
         #: Realce das ocorrencias da busca e contador (0.1.42, interface/realce_busca.py).
         self.realce = RealceDeBusca(self)
 
@@ -1638,6 +1643,7 @@ class PainelDocumento(VistaPaginas):
             return True
 
         if k in (Key.Key_Return, Key.Key_Enter):
+            self.autocorrecao.antes_do_enter()  # 0.1.48
             self._quebrar(quebra=False)
         elif k == Key.Key_Backspace:
             self._apagar(anterior=True)
@@ -1674,6 +1680,7 @@ class PainelDocumento(VistaPaginas):
             if not texto or not texto.isprintable() or ctrl:
                 return False
             self._inserir(texto)
+            self.autocorrecao.depois_de_digitar(texto)  # 0.1.48
         return True
 
     def inputMethodEvent(self, ev) -> None:  # noqa: N802 - nome do Qt

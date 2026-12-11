@@ -461,6 +461,12 @@ DEFINICOES = (
                    "arquivo, autor ou título"),
     Definicao("inserir_simbolo", "Símbolo...", (),
               dica="Inserir um símbolo ou caractere Unicode escolhido numa grade, ou pelo código"),
+    # Partes Rapidas (0.1.48): a galeria e' do painel (`painel.partes_rapidas`); editam o texto,
+    # entao nao entram em protecao.LEITURA.
+    Definicao("partes_salvar", "Salvar seleção na galeria...", (),
+              dica="Salvar o texto selecionado, com a formatação básica, na galeria de Partes Rápidas"),
+    Definicao("partes_expandir", "Expandir Parte Rápida", ("F3",),
+              dica="Trocar o nome da Parte Rápida que está antes do cursor pelo conteúdo dela"),
     # Correspondencias: mala direta.
     Definicao("mala_fonte", "Selecionar fonte de dados...", (),
               dica="Escolher a fonte de dados da mala direta: um arquivo CSV ou uma planilha .xlsx"),
@@ -860,6 +866,11 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     for id_, nome in (("linhas_nenhum", "nenhum"), ("linhas_continua", "continua"),
                       ("linhas_pagina", "pagina"), ("linhas_secao", "secao")):
         executores[id_] = lambda n=nome: _chamar(inserir, "linhas_atalho", n)
+    # Partes Rapidas (0.1.48): o controle vive no painel.
+    executores["partes_salvar"] = lambda: getattr(editor, "partes_rapidas", None) and \
+        editor.partes_rapidas.salvar()
+    executores["partes_expandir"] = lambda: getattr(editor, "partes_rapidas", None) and \
+        editor.partes_rapidas.expandir()
     # Mala direta: a fonte, os dialogos e a janela do resultado sao da janela.
     for id_ in ("mala_fonte", "mala_campo", "mala_previa", "mala_primeiro", "mala_anterior",
                 "mala_proximo", "mala_ultimo", "mala_ir", "mala_mesclar", "mala_pdf"):

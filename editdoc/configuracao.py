@@ -70,7 +70,28 @@ def padrao() -> dict:
         "colar_padrao": "manter",
         # Inserir > Simbolo (0.1.44): os codigos Unicode dos ultimos simbolos inseridos.
         "simbolos_recentes": [],
+        # AutoCorrecao ao digitar (0.1.48, modelo/autocorrecao.py): a chave geral, cada regra, a
+        # lista "substituir por" (editavel: a padrao mais a do usuario) e as duas listas de excecoes.
+        "autocorrecao_ligada": True,
+        "autocorrecao_substituir": True,
+        "autocorrecao_aspas": True,
+        "autocorrecao_frase": True,
+        "autocorrecao_duas_maiusculas": True,
+        "autocorrecao_dias": False,
+        "autocorrecao_lista": _padrao_autocorrecao_lista(),
+        "autocorrecao_excecoes_frase": list(_padrao_autocorrecao_excecoes()),
+        "autocorrecao_excecoes_maiusculas": [],
     }
+
+
+def _padrao_autocorrecao_lista() -> list:
+    from editdoc.modelo import autocorrecao
+    return autocorrecao.padrao_da_lista()
+
+
+def _padrao_autocorrecao_excecoes() -> tuple:
+    from editdoc.modelo import autocorrecao
+    return autocorrecao.EXCECOES_FRASE_PADRAO
 
 
 def _fonte_valida(v) -> bool:
@@ -123,6 +144,14 @@ def validar(valores: dict) -> dict:
     saida["recentes"] = [r for r in saida["recentes"] if isinstance(r, str)][:LIMITE_RECENTES]
     from editdoc.modelo import simbolos
     saida["simbolos_recentes"] = simbolos.recentes_validos(saida["simbolos_recentes"])
+    # AutoCorrecao (0.1.48): as listas sao dado do arquivo; so' ficam os itens validos (uma lista
+    # vazia vale: o usuario apagou tudo).
+    from editdoc.modelo import autocorrecao
+    saida["autocorrecao_lista"] = autocorrecao.lista_valida(saida["autocorrecao_lista"])
+    saida["autocorrecao_excecoes_frase"] = autocorrecao.excecoes_validas(
+        saida["autocorrecao_excecoes_frase"])
+    saida["autocorrecao_excecoes_maiusculas"] = autocorrecao.excecoes_validas(
+        saida["autocorrecao_excecoes_maiusculas"])
     return saida
 
 

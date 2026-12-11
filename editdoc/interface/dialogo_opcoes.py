@@ -164,6 +164,20 @@ class DialogoOpcoes(QDialog):
         f_colar = QFormLayout(colar)
         f_colar.addRow("Colar com &Ctrl+V:", self.colar)
 
+        # -- revisao (0.1.48): AutoCorrecao ao digitar; as regras e as listas ficam no subdialogo
+        from editdoc.interface.dialogo_autocorrecao import CHAVES as CHAVES_AUTOCORRECAO
+        self._autocorrecao = {k: v[k] for k in CHAVES_AUTOCORRECAO}
+        self.autocorrecao = QCheckBox("Corrigir o texto enquanto digito (AutoCorreção)")
+        self.autocorrecao.setChecked(v["autocorrecao_ligada"])
+        self.botao_autocorrecao = QPushButton("Opções de AutoCorre&ção...")
+        self.botao_autocorrecao.setAccessibleDescription(
+            "Regras de AutoCorreção, lista de substituição e exceções")
+        self.botao_autocorrecao.clicked.connect(self._opcoes_de_autocorrecao)
+        revisao = QGroupBox("Revisão")
+        f_revisao = QHBoxLayout(revisao)
+        f_revisao.addWidget(self.autocorrecao, 1)
+        f_revisao.addWidget(self.botao_autocorrecao)
+
         # -- recentes
         self.recentes = QSpinBox()
         self.recentes.setRange(0, configuracao.LIMITE_RECENTES)
@@ -185,7 +199,7 @@ class DialogoOpcoes(QDialog):
         self.botoes = botoes
 
         vertical = QVBoxLayout(self)
-        for grupo in (novo, exibir, usuario, texto, modelos, colar, salvar, recentes):
+        for grupo in (novo, exibir, usuario, texto, revisao, modelos, colar, salvar, recentes):
             vertical.addWidget(grupo)
         vertical.addWidget(botoes)
         self.fonte.setFocus()
@@ -199,6 +213,14 @@ class DialogoOpcoes(QDialog):
             self, self.pasta_modelos.text().strip() or str(configuracao.pasta_de_modelos({})))
         if escolhida:
             self.pasta_modelos.setText(escolhida)
+
+    def _opcoes_de_autocorrecao(self) -> None:
+        from editdoc.interface.dialogo_autocorrecao import DialogoAutoCorrecao
+        atuais = {**self._autocorrecao, "autocorrecao_ligada": self.autocorrecao.isChecked()}
+        dialogo = DialogoAutoCorrecao(atuais, self)
+        if dialogo.exec() == QDialog.DialogCode.Accepted:
+            self._autocorrecao = dialogo.valores()
+            self.autocorrecao.setChecked(self._autocorrecao["autocorrecao_ligada"])
 
     def _limpar(self) -> None:
         self.limpar_recentes = True
@@ -232,5 +254,7 @@ class DialogoOpcoes(QDialog):
             "ortografia_idioma": self.idioma.currentData(),
             "pasta_modelos": self.pasta_modelos.text().strip()[:1000],
             "colar_padrao": self.colar.currentData(),
+            **self._autocorrecao,
+            "autocorrecao_ligada": self.autocorrecao.isChecked(),
             "limpar_recentes": self.limpar_recentes,
         }

@@ -115,6 +115,9 @@ def preparar_qt() -> bool:
     # Corretor ortografico (0.1.36): os testes nao dependem do dicionario da maquina. A suite
     # do corretor injeta o falso; o teste de fumaca da API real a pede com EDITDOC_CORRETOR=auto.
     os.environ.setdefault("EDITDOC_CORRETOR", "nenhum")
+    # AutoCorrecao (0.1.48): texto de teste em minusculas nao pode virar maiuscula. As suites
+    # da propria AutoCorrecao pedem EDITDOC_AUTOCORRECAO=auto antes de chamar isto.
+    os.environ.setdefault("EDITDOC_AUTOCORRECAO", "0")
     isolar_appdata()
     try:
         from PySide6.QtWidgets import QApplication

@@ -202,6 +202,10 @@ SUITES = [
      "0.1.43: modelos .dotx: abrir como novo, salvar como modelo, Novo a partir de modelo, pasta do usuario, propriedades"),
     ("teste_protecao.py",
      "0.1.43: protecao de edicao (w:documentProtection) respeitada na tela, Editar mesmo assim, Marcar como final"),
+    ("teste_autocorrecao.py",
+     "0.1.48: AutoCorrecao ao digitar: lista, aspas, maiusculas, um Ctrl+Z por correcao, nao age em campo/link/protegido, dialogo"),
+    ("teste_autotexto.py",
+     "0.1.48: Partes Rapidas: salvar a selecao (JSON), inserir, excluir, nome + F3, menu da faixa, arquivo hostil, protegido"),
 ]
 
 

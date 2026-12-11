@@ -44,6 +44,7 @@ from editdoc.interface.comandos import (AUTOAJUSTE_DAS_ACOES, BORDAS_DAS_ACOES, 
                                         QUEBRA_DE_SECAO_DAS_ACOES, SOMBREAMENTO_DAS_ACOES,
                                         Comandos)
 from editdoc.interface.galeria_estilos import GaleriaEstilos, GrupoGaleria
+from editdoc.interface.partes_rapidas import botao_partes
 from editdoc.interface.planejamento import recolher_com_galeria, recolher_grupos
 from editdoc.interface.seletor_grade import SeletorDeGrade
 from editdoc.modelo.pagina import TWIPS_POR_CM
@@ -658,9 +659,10 @@ class Faixa(QFrame):
         texto = GrupoFaixa(
             "Texto e Símbolos", _duas_linhas(
                 [_botao(c, "inserir_data_hora"), _botao(c, "inserir_campo")],
-                [_botao(c, "inserir_simbolo")]),
+                [_botao(c, "inserir_simbolo"), botao_partes(c, self._editor)]),
             _menu("Texto e Símbolos", [c.acao(i) for i in (
-                "inserir_data_hora", "inserir_campo", "inserir_simbolo")]))
+                "inserir_data_hora", "inserir_campo", "inserir_simbolo", "partes_salvar",
+                "partes_expandir")]))
         # Formas e caixas de texto (0.1.45).
         ids_formas = [f"forma_{t.chave}" for t in fx_formas.FORMAS_DO_MENU]
         formas = GrupoFaixa(
