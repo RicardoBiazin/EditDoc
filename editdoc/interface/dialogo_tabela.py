@@ -1,4 +1,4 @@
-"""Dialogos do layout da tabela: Propriedades da tabela, Ordenar e Estilo da borda.
+"""Dialogos do layout da tabela: Propriedades da tabela e Estilo da borda.
 
 Cada dialogo devolve so' o que o usuario mudou (as chaves de `mudancas()`), para que um valor que ele
 nao tocou volte ao arquivo como veio: os campos em cm arredondam, e o arredondamento nao vira
@@ -11,7 +11,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QDoubleSpinBox, QFormLayout, QLabel, QLineEdit, QPlainTextEdit,
-                               QPushButton, QRadioButton, QTabWidget, QVBoxLayout, QWidget)
+                               QPushButton, QTabWidget, QVBoxLayout, QWidget)
 
 from editdoc import APP
 from editdoc.edicao import tabelas_layout as tl
@@ -22,7 +22,6 @@ TOLERANCIA_TW = 3
 LARGURAS = (("auto", "Automática"), ("dxa", "Centímetros"), ("pct", "Percentual"))
 ALINHAMENTOS = (("esquerda", "Esquerda"), ("centro", "Centro"), ("direita", "Direita"))
 ALTURAS = (("auto", "Automática"), ("minima", "Pelo menos"), ("exata", "Exatamente"))
-TIPOS_DE_ORDEM = (("texto", "Texto"), ("numero", "Número"))
 ONDE = (("todas", "Todas as bordas"), ("externas", "Bordas externas"),
         ("internas", "Bordas internas"), ("superior", "Borda superior"),
         ("inferior", "Borda inferior"), ("esquerda", "Borda esquerda"),
@@ -231,43 +230,6 @@ class DialogoPropriedadesTabela(QDialog):
         if self.descricao.toPlainText() != a.descricao:
             m["descricao"] = self.descricao.toPlainText()
         return m
-
-
-class DialogoOrdenar(QDialog):
-    """Ordenar, como no Word: coluna, tipo, sentido, cabecalho e (com selecao) so' as selecionadas."""
-
-    def __init__(self, pai, colunas: int, coluna: int, cabecalho: bool, selecao: bool) -> None:
-        super().__init__(pai)
-        self.setWindowTitle(f"Ordenar - {APP}")
-        grade = QFormLayout(self)
-        self.coluna = QComboBox()
-        for i in range(colunas):
-            self.coluna.addItem(f"Coluna {i + 1}", i)
-        self.coluna.setCurrentIndex(max(0, min(coluna, colunas - 1)))
-        self.coluna.setAccessibleName("Ordenar pela coluna")
-        self.tipo = _combo(TIPOS_DE_ORDEM, "texto")
-        self.tipo.setAccessibleName("Tipo da ordenação")
-        self.crescente = QRadioButton("Crescente (A a Z, 0 a 9)")
-        self.decrescente = QRadioButton("Decrescente (Z a A, 9 a 0)")
-        self.crescente.setChecked(True)
-        self.cabecalho = QCheckBox("A tabela tem linha de cabeçalho (ela não entra na ordenação)")
-        self.cabecalho.setChecked(cabecalho)
-        self.selecao = QCheckBox("Ordenar só as linhas selecionadas")
-        self.selecao.setChecked(True)
-        grade.addRow("Ordenar por:", self.coluna)
-        grade.addRow("Tipo:", self.tipo)
-        grade.addRow(self.crescente)
-        grade.addRow(self.decrescente)
-        grade.addRow(self.cabecalho)
-        if selecao:
-            grade.addRow(self.selecao)
-        self._selecao = selecao
-        grade.addRow(_botoes(self))
-
-    def escolha(self) -> tuple[int, str, bool, bool, bool]:
-        """(coluna, tipo, crescente, tem cabecalho, so' a selecao)."""
-        return (self.coluna.currentData(), self.tipo.currentData(), self.crescente.isChecked(),
-                self.cabecalho.isChecked(), self._selecao and self.selecao.isChecked())
 
 
 class DialogoBorda(QDialog):

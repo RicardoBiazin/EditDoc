@@ -64,6 +64,7 @@ from editdoc.interface.comandos import (COMENTARIO, LINK, LISTA_EDITAVEL, LISTA_
                                         Comandos)
 from editdoc.interface.comandos import FORMA_SELECIONADA  # 0.1.45
 from editdoc.interface.controle_zoom import ControleZoom
+from editdoc.interface.dados_tabela_janela import DadosDeTabela
 from editdoc.interface.faixa import BotaoAcao, Faixa
 from editdoc.interface.guarda_recuperacao import GuardaRecuperacao
 from editdoc.interface.navegacao import PainelNavegacao
@@ -182,7 +183,11 @@ class JanelaPrincipal(QMainWindow):
                                      "tabela": self._inserir_tabela,
                                      "dividir_celulas": self._dividir_celulas,
                                      "propriedades_tabela": self._propriedades_da_tabela,
-                                     "ordenar_tabela": self._ordenar_tabela,
+                                     "ordenar_tabela": lambda: self.dados_tabela.classificar(),
+                                     "classificar": lambda: self.dados_tabela.classificar(),
+                                     "formula_tabela": lambda: self.dados_tabela.formula(),
+                                     "texto_em_tabela": lambda: self.dados_tabela.texto_em_tabela(),
+                                     "tabela_em_texto": lambda: self.dados_tabela.tabela_em_texto(),
                                      "bordas": self._bordas_da_tabela,
                                      "cor_sombreamento": self._cor_do_sombreamento,
                                      "imagem": self._inserir_imagem,
@@ -328,6 +333,8 @@ class JanelaPrincipal(QMainWindow):
         self.revisoes = ControleDeRevisoes(self)
         # Protecao contra edicao e Marcar como final (0.1.43): a faixa de aviso e a trava.
         self.protecao = ControleDeProtecao(self)
+        # Classificar, formula de tabela e converter texto e tabela (0.1.48).
+        self.dados_tabela = DadosDeTabela(self)
         self._regua_visivel = True
         self.comandos.acao("mostrar_regua").setChecked(True)
 
@@ -1195,20 +1202,6 @@ class JanelaPrincipal(QMainWindow):
         mudancas = dialogos_modais.pedir_propriedades_tabela(self, atual)
         motivo = tabelas_layout.aplicar_propriedades(self.painel, mudancas) if mudancas else None
         self._recusar("Propriedades da tabela", motivo)
-
-    def _ordenar_tabela(self) -> None:
-        cursor = self.painel.textCursor()
-        tabela = cursor.currentTable()
-        if tabela is None:
-            return
-        coluna, cabecalho, selecao = tabelas_layout.padrao_de_ordenar(self.painel)
-        escolha = dialogos_modais.pedir_ordenar(self, tabela.columns(), coluna, cabecalho, selecao)
-        motivo = None
-        if escolha is not None:
-            coluna, tipo, crescente, cabecalho, so_selecao = escolha
-            motivo = tabelas_layout.ordenar(self.painel, coluna, tipo, crescente, cabecalho,
-                                            so_selecao)
-        self._recusar("Ordenar", motivo)
 
     def _bordas_da_tabela(self) -> None:
         escolha = dialogos_modais.pedir_borda(self)

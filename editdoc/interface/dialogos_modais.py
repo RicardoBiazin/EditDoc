@@ -210,11 +210,13 @@ def pedir_propriedades_tabela(pai: QWidget | None, atual) -> dict | None:
     return dialogo.mudancas()
 
 
-def pedir_ordenar(pai: QWidget | None, colunas: int, coluna: int, cabecalho: bool,
-                  selecao: bool) -> tuple[int, str, bool, bool, bool] | None:
-    """Ordenar a tabela: (coluna, tipo, crescente, tem cabecalho, so' a selecao) ou None."""
-    from editdoc.interface.dialogo_tabela import DialogoOrdenar
-    dialogo = DialogoOrdenar(pai, colunas, coluna, cabecalho, selecao)
+def pedir_classificar(pai: QWidget | None, rotulos: list[str], padrao: int, tabela: bool,
+                      cabecalho: bool = False, selecao: bool = False):
+    """Classificar (0.1.48): `dialogo_classificar.Escolha` (chaves, cabecalho, so' a selecao e o
+    separador dos campos) ou None se cancelar."""
+    from editdoc.interface.dialogo_classificar import DialogoClassificar
+    dialogo = DialogoClassificar(pai, rotulos, padrao, tabela=tabela, cabecalho=cabecalho,
+                                 selecao=selecao)
     if dialogo.exec() != QDialog.DialogCode.Accepted:
         return None
     return dialogo.escolha()
@@ -818,3 +820,32 @@ def pedir_informacoes(pai: QWidget | None, atual) -> dict | None:
     if dialogo.exec() != QDialog.DialogCode.Accepted:
         return None
     return dialogo.valores()
+
+
+def pedir_formula(pai: QWidget | None, formula: str, quadro: str, previa) -> tuple[str, str] | None:
+    """Formula de tabela (0.1.48): (formula, formato do numero) ou None se cancelar. `previa`:
+    (formula, formato) -> o resultado de agora, para o dialogo mostrar."""
+    from editdoc.interface.dialogo_dados_tabela import DialogoFormula
+    dialogo = DialogoFormula(pai, formula, quadro, previa)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.escolha()
+
+
+def pedir_texto_em_tabela(pai: QWidget | None, separador: str,
+                          colunas: int) -> tuple[str, int] | None:
+    """Converter texto em tabela (0.1.48): (separador, colunas) ou None se cancelar."""
+    from editdoc.interface.dialogo_dados_tabela import DialogoTextoEmTabela
+    dialogo = DialogoTextoEmTabela(pai, separador, colunas)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.escolha()
+
+
+def pedir_tabela_em_texto(pai: QWidget | None) -> str | None:
+    """Converter tabela em texto (0.1.48): o separador ou None se cancelar."""
+    from editdoc.interface.dialogo_dados_tabela import DialogoTabelaEmTexto
+    dialogo = DialogoTabelaEmTexto(pai)
+    if dialogo.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return dialogo.escolha()

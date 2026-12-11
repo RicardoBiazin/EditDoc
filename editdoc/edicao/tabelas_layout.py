@@ -20,11 +20,10 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 from dataclasses import asdict, dataclass
 
 from lxml import etree
-from PySide6.QtGui import (QBrush, QColor, QFontMetricsF, QImage, QTextCursor, QTextDocumentFragment,
+from PySide6.QtGui import (QBrush, QColor, QFontMetricsF, QImage, QTextCursor,
                            QTextTable)
 
 from editdoc.edicao import tabelas as ed_tabelas
@@ -32,6 +31,7 @@ from editdoc.edicao.tabelas import COLUNA_MINIMA_TW
 from editdoc.formato_docx import propriedades as fx_props
 from editdoc.formato_docx.nomes import q
 from editdoc.formato_docx.ordem import ORDEM_TBLPR
+from editdoc.modelo import classificar as _mod_classificar
 from editdoc.modelo.documento import Borda
 from editdoc.modelo.unidades import px_de_twips
 from editdoc.ponte_qt import para_qt
@@ -849,54 +849,11 @@ def sombrear(editor, cor_hex: str | None) -> str | None:
 
 
 # -- ordenar ---------------------------------------------------------------------------------------
+# A classificacao mora em `edicao/classificar.py` (varias chaves, data, QCollator do pt-BR, linha
+# inteira). Aqui ficam so' a chamada de uma chave, que o resto do programa e os testes conhecem, e
+# os ajudantes de leitura da tabela que ela usa.
 
-_NUMERO = re.compile(r"[-+−(]?\s*\d[\d.,\s ]*\d|[-+−(]?\s*\d")
-
-
-def numero_do_texto(texto: str) -> float | None:
-    """O primeiro numero do texto, lendo como no Brasil (1.234,56) e tambem 1,234.56; o parentese
-    e o sinal de menos negativam. None se nao ha' digito."""
-    m = _NUMERO.search(texto.replace(" ", " "))
-    if m is None:
-        return None
-    bruto = m.group(0)
-    negativo = bruto.lstrip().startswith(("-", "−", "("))
-    digitos = re.sub(r"[^\d.,]", "", bruto)
-    if not digitos:
-        return None
-    ponto, virgula = digitos.rfind("."), digitos.rfind(",")
-    if ponto >= 0 and virgula >= 0:
-        decimal = "." if ponto > virgula else ","
-    elif virgula >= 0:
-        decimal = ","
-    elif ponto >= 0:
-        # um ponto so' com tres digitos depois e' milhar (1.234); senao e' decimal (1.5)
-        depois = len(digitos) - ponto - 1
-        decimal = "." if digitos.count(".") == 1 and depois != 3 else None
-    else:
-        decimal = None
-    if decimal is None:
-        limpo = digitos.replace(".", "").replace(",", "")
-    else:
-        inteira, _, fracao = digitos.rpartition(decimal)
-        limpo = re.sub(r"[.,]", "", inteira) + "." + re.sub(r"[.,]", "", fracao)
-    try:
-        valor = float(limpo)
-    except ValueError:
-        return None
-    return -valor if negativo else valor
-
-
-def _chave_de_texto(texto: str) -> str:
-    """Sem acento e sem diferenca de caixa: "Água" fica junto do "A"."""
-    base = unicodedata.normalize("NFKD", texto.strip())
-    return "".join(ch for ch in base if not unicodedata.combining(ch)).casefold()
-
-
-def _texto_da_celula(celula) -> str:
-    cur = celula.firstCursorPosition()
-    cur.setPosition(celula.lastCursorPosition().position(), QTextCursor.MoveMode.KeepAnchor)
-    return cur.selectedText().replace(LINHA_SEPARADORA, " ").replace(" ", " ")
+numero_do_texto = _mod_classificar.numero_do_texto
 
 
 def _linhas_a_ordenar(tabela: QTextTable, faixa: tuple, cabecalho: bool,
@@ -920,116 +877,21 @@ def padrao_de_ordenar(editor) -> tuple[int, bool, bool]:
     return c, tabela.format().headerRowCount() > 0, n_r > 1
 
 
+def _opcoes_de_uma_chave(coluna: int, tipo: str, crescente: bool) -> _mod_classificar.Opcoes:
+    return _mod_classificar.Opcoes((_mod_classificar.Chave(coluna, tipo, crescente),))
+
+
 def problema_de_ordenar(editor, coluna: int, tipo: str = "texto", cabecalho: bool = False,
                         so_selecao: bool = False) -> str | None:
-    """Por que nao da' para ordenar; None se da'. So' tabela sem mescla nas linhas ordenadas: a
-    celula mesclada nao tem um lugar certo ao mudar de linha."""
-    ctx = _contexto(editor)
-    if ctx is None:
-        return "O cursor não está em uma tabela."
-    tabela, _cursor, faixa = ctx
-    if tipo not in ("texto", "numero"):
-        return "Ordene como texto ou como número."
-    if not 0 <= coluna < tabela.columns():
-        return "A coluna escolhida não existe."
-    if ed_tabelas._controle(editor):
-        return ("Não é possível ordenar com o controle de alterações ligado: as linhas mudariam de "
-                "lugar sem marca de revisão. Desligue o controle e tente de novo.")
-    inicio, fim = _linhas_a_ordenar(tabela, faixa, cabecalho, so_selecao)
-    if fim - inicio < 2:
-        return "Há menos de duas linhas para ordenar."
-    for r in range(inicio, fim):
-        for c in range(tabela.columns()):
-            cel = tabela.cellAt(r, c)
-            if cel.row() != r or cel.rowSpan() > 1:
-                return ("Não é possível ordenar uma tabela com células mescladas na vertical. "
-                        "Divida as células mescladas e tente de novo.")
-            if cel.columnSpan() > 1:
-                return ("Não é possível ordenar linhas com células mescladas na horizontal. "
-                        "Divida as células mescladas e tente de novo.")
-            dado = _dado_da_celula(cel)
-            marcas = (str(dado.get("extras") or "") + str(dado.get("extras_linha") or ""))
-            if any(m in marcas for m in _MARCAS_DE_REVISAO):
-                return ("Há linhas com alterações controladas pendentes. Aceite ou rejeite as "
-                        "alterações antes de ordenar.")
-    return None
+    """Por que nao da' para ordenar por uma chave; None se da'."""
+    from editdoc.edicao import classificar
+    return classificar.problema_da_tabela(editor, _opcoes_de_uma_chave(coluna, tipo, True),
+                                          cabecalho, so_selecao)
 
 
 def ordenar(editor, coluna: int, tipo: str = "texto", crescente: bool = True,
             cabecalho: bool = False, so_selecao: bool = False) -> str | None:
-    """Ordena as linhas pelo texto da `coluna` (estavel: iguais ficam na ordem de antes).
-
-    "texto" ignora acento e caixa; "numero" le o primeiro numero da celula (1.234,56), e a celula
-    sem numero conta como a menor. `cabecalho`: a primeira linha nao entra. Com `so_selecao` e mais
-    de uma linha selecionada, so' elas. Um passo de desfazer. Anda o conteudo, o fundo e as bordas
-    das celulas; a altura e o resto da linha ficam no lugar."""
-    problema = problema_de_ordenar(editor, coluna, tipo, cabecalho, so_selecao)
-    if problema is not None:
-        return problema
-    tabela, cursor, faixa = _contexto(editor)
-    inicio, fim = _linhas_a_ordenar(tabela, faixa, cabecalho, so_selecao)
-    linhas = list(range(inicio, fim))
-    chaves = {}
-    for r in linhas:
-        texto = _texto_da_celula(tabela.cellAt(r, coluna))
-        if tipo == "numero":
-            n = numero_do_texto(texto)
-            chaves[r] = (0, 0.0) if n is None else (1, n)
-        else:
-            chaves[r] = _chave_de_texto(texto)
-    nova = sorted(linhas, key=lambda r: chaves[r], reverse=not crescente)
-    if nova == linhas:
-        return None
-    colunas = tabela.columns()
-    # tudo o que vai mudar de lugar, lido antes de mexer: a celula guardada ficaria invalida
-    guardado = {}
-    for r in linhas:
-        for c in range(colunas):
-            cel = tabela.cellAt(r, c)
-            cur = cel.firstCursorPosition()
-            bloco = cur.block()
-            cur.setPosition(cel.lastCursorPosition().position(), QTextCursor.MoveMode.KeepAnchor)
-            guardado[(r, c)] = (QTextDocumentFragment(cur), bloco.blockFormat(), bloco.charFormat(),
-                                cel.format().toTableCellFormat())
-    cursor.beginEditBlock()
-    try:
-        for destino, origem in zip(linhas, nova):
-            if destino == origem:
-                continue
-            for c in range(colunas):
-                _trocar_celula(tabela, destino, c, guardado[(origem, c)])
-        para_qt.aplicar_formatos_das_celulas(tabela)
-    finally:
-        cursor.endEditBlock()
-    editor.setTextCursor(tabela.cellAt(faixa[0], faixa[2]).firstCursorPosition())
-    return None
-
-
-#: Chaves do JSON da celula que descrevem a LINHA e ficam onde estao ao ordenar.
-_CHAVES_DA_LINHA = ("altura_tw", "altura_exata", "altura_auto", "extras_linha")
-
-
-def _trocar_celula(tabela: QTextTable, r: int, c: int, origem: tuple) -> None:
-    """Poe na celula (r, c) o conteudo e o formato guardados de outra celula, mantendo as
-    propriedades da linha de (r, c)."""
-    fragmento, formato_bloco, formato_char, formato_celula = origem
-    cel = tabela.cellAt(r, c)
-    linha = {k: v for k, v in _dado_da_celula(cel).items() if k in _CHAVES_DA_LINHA}
-    cur = cel.firstCursorPosition()
-    inicio = cur.position()
-    cur.setPosition(cel.lastCursorPosition().position(), QTextCursor.MoveMode.KeepAnchor)
-    cur.removeSelectedText()
-    cur.insertFragment(fragmento)
-    # o primeiro paragrafo da celula nao leva o formato do fragmento: poe o de origem
-    primeiro = QTextCursor(tabela.document())
-    primeiro.setPosition(inicio)
-    primeiro.setBlockFormat(formato_bloco)
-    primeiro.setBlockCharFormat(formato_char)
-    cel = tabela.cellAt(r, c)
-    dado = para_qt.ler_json(formato_celula, para_qt.PROP_CELULA)
-    for chave in _CHAVES_DA_LINHA:
-        dado.pop(chave, None)
-    dado.update(linha)
-    fmt = formato_celula
-    fmt.setProperty(para_qt.PROP_CELULA, json.dumps(dado, sort_keys=True))
-    cel.setFormat(fmt)
+    """Ordena as linhas por uma coluna (estavel). Um atalho de `classificar.classificar_tabela`."""
+    from editdoc.edicao import classificar
+    return classificar.classificar_tabela(editor, _opcoes_de_uma_chave(coluna, tipo, crescente),
+                                          cabecalho, so_selecao)

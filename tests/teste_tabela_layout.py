@@ -7,7 +7,7 @@
   filhos pelo validador, salvar-reabrir sem diferenca (c14n) e as recusas com motivo;
 - autoajuste (conteudo, janela, fixa) e distribuir colunas e linhas;
 - bordas (todas, externas, internas, cada lado, nenhuma) e sombreamento da selecao;
-- ordenar: texto e numero, crescente e decrescente, cabecalho, selecao, estabilidade, o conteudo e o
+- ordenar (0.1.48: delega a edicao/classificar.py): texto e numero, crescente e decrescente, cabecalho, selecao, estabilidade, o conteudo e o
   formato andam e a altura da linha fica; recusa com mescla vertical, horizontal e controle ligado;
   sorteio de tabelas comparado com a ordenacao do modelo;
 - um passo de desfazer e de refazer;
@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import random
+from functools import cmp_to_key
 
 from ajudantes import (checa, checa_igual, drenar_eventos, preparar_qt, pular, resumir, secao,
                        usar_fonte_windows)
@@ -149,7 +150,8 @@ def _modelo(qdoc) -> Tabela:
 
 def testar_puras() -> None:
     secao("numero do texto e chave de texto (puras)")
-    from editdoc.edicao.tabelas_layout import _chave_de_texto, numero_do_texto
+    from editdoc.edicao.classificar import comparar_texto
+    from editdoc.edicao.tabelas_layout import numero_do_texto
 
     for texto, esperado in (("12", 12.0), ("1.234,56", 1234.56), ("1,5", 1.5), ("1.5", 1.5),
                             ("1.234", 1234.0), ("1.234.567", 1234567.0), ("12,345.67", 12345.67),
@@ -157,8 +159,9 @@ def testar_puras() -> None:
                             ("−2,5", -2.5), ("50%", 50.0), ("abc", None), ("", None),
                             ("Item 7 de 9", 7.0), ("2 000", 2000.0)):
         checa_igual(numero_do_texto(texto), esperado, f"numero_do_texto({texto!r})")
-    checa(_chave_de_texto("Água") < _chave_de_texto("Bola"), "sem acento: Água vem antes de Bola")
-    checa_igual(_chave_de_texto("ÁRVORE"), _chave_de_texto("arvore"), "sem acento e sem caixa")
+    checa(comparar_texto("Água", "Bola") < 0, "ordem do pt-BR: Água vem antes de Bola")
+    checa_igual(comparar_texto("ARVORE", "arvore"), 0, "sem caixa empata")
+    checa(comparar_texto("c", "ç") < 0 < comparar_texto("d", "ç"), "o ç fica entre o c e o d")
 
 
 # -- propriedades ------------------------------------------------------------------------------
@@ -582,6 +585,7 @@ _SUFIXO = ["~" + letra for letra in "abcdefghijk"]
 def testar_ordenar() -> None:
     secao("ordenar: texto, numero, sentido, cabecalho, selecao, estabilidade, formato")
     from editdoc.edicao import tabelas, tabelas_layout as tl
+    from editdoc.edicao.classificar import comparar_texto
     from editdoc.ponte_qt import para_qt
 
     nomes = ["Zeca", "água", "Bia", "Ana", "ana", "Édson"]
@@ -641,8 +645,8 @@ def testar_ordenar() -> None:
     ultima = m.linhas[2].celulas[0].blocos
     checa(len(ultima) == 2 and ultima[0].runs[0].negrito and ultima[1].alinhamento == "centro",
           "os dois paragrafos da celula, o negrito e o alinhamento foram juntos")
-    checa_igual([(l.altura_tw, l.altura_exata) for l in m.linhas], [(900, False), (400, True), (None, False)],
-                "a altura fica na posicao da linha, nao anda")
+    checa_igual([(l.altura_tw, l.altura_exata) for l in m.linhas], [(None, False), (400, True), (900, False)],
+                "a altura anda com a linha inteira (w:trPr)")
     checa_igual([l.celulas[1].blocos[0].runs[0].texto for l in m.linhas], ["v2", "v1", "v0"], "a coluna 2 foi junto")
     _confere_arquivo(qdoc, "ordenar com formato")
 
@@ -669,7 +673,7 @@ def testar_ordenar() -> None:
     checa("menos de duas" in (tl.ordenar(ed, 0) or ""), "uma linha so': recusa")
     qdoc, tab, ed = _montar(_simples(3, 2))
     checa("não existe" in (tl.ordenar(ed, 5) or ""), "coluna que nao existe: recusa")
-    checa("número" in (tl.ordenar(ed, 0, "data") or ""), "tipo desconhecido: recusa")
+    checa("número" in (tl.ordenar(ed, 0, "cor") or ""), "tipo desconhecido: recusa")
     # linha com revisao pendente
     qdoc, tab, ed = _montar(_simples(3, 2))
     celula = tab.cellAt(1, 0)
@@ -710,7 +714,7 @@ def testar_ordenar() -> None:
                 return (0, 0.0) if n is None else (1, n)
         else:
             def chave(r):
-                return tl._chave_de_texto(textos[r][col] + _SUFIXO[r])
+                return cmp_to_key(lambda a, b: comparar_texto(a, b, True))(textos[r][col] + _SUFIXO[r])
         esperado = list(range(inicio)) + sorted(range(inicio, n_l), key=chave, reverse=not cres)
         obtido = [[_texto(tab, r, c).replace("|", " ") for c in range(n_c)] for r in range(n_l)]
         previsto = [[textos[o][c] + _SUFIXO[o] for c in range(n_c)] for o in esperado]
@@ -786,8 +790,7 @@ def testar_desfazer() -> None:
 def testar_dialogos() -> None:
     secao("dialogos: so' o que o usuario mudou volta; valores quebrados nao viram mudanca")
     from editdoc.edicao import tabelas_layout as tl
-    from editdoc.interface.dialogo_tabela import (DialogoBorda, DialogoOrdenar,
-                                                  DialogoPropriedadesTabela)
+    from editdoc.interface.dialogo_tabela import DialogoBorda, DialogoPropriedadesTabela
 
     modelo = _simples(3, 3, [2000, 2500, 3000])
     modelo.recuo_tw = 401
@@ -829,14 +832,6 @@ def testar_dialogos() -> None:
     checa_igual(d2.mudancas(), {}, "reabrir o dialogo logo depois: nada mudou")
     d2.largura_tipo.setCurrentIndex(d2.largura_tipo.findData("dxa"))
     checa(d2.largura.suffix() == " cm", "trocar para centimetros troca a unidade")
-
-    d = DialogoOrdenar(None, 4, 2, True, True)
-    checa_igual(d.escolha(), (2, "texto", True, True, True), "ordenar: padrao do cursor, texto, crescente, com cabecalho e selecao")
-    d.decrescente.setChecked(True)
-    d.tipo.setCurrentIndex(d.tipo.findData("numero"))
-    d.selecao.setChecked(False)
-    checa_igual(d.escolha(), (2, "numero", False, True, False), "ordenar: as escolhas")
-    checa_igual(DialogoOrdenar(None, 2, 9, False, False).escolha()[0], 1, "coluna fora da tabela vira a ultima")
 
     d = DialogoBorda(None)
     checa_igual(d.escolha(), ("todas", "simples", 4, None), "borda: padrao todas, simples, 1/2 pt, cor automatica")
@@ -992,29 +987,32 @@ def testar_janela() -> None:
     # ordenar: o dialogo recebe colunas, coluna do cursor e cabecalho; aplica; a recusa vira aviso
     pedidos.clear()
     avisos.clear()
-    original_ord = dialogos_modais.pedir_ordenar
+    from editdoc.interface.dialogo_classificar import Escolha
+    from editdoc.modelo.classificar import Chave, Opcoes
+    original_ord = dialogos_modais.pedir_classificar
     try:
-        dialogos_modais.pedir_ordenar = lambda pai, colunas, coluna, cabecalho, selecao: (
-            pedidos.append((colunas, coluna, cabecalho, selecao)) or (1, "texto", True, False, False))
+        dialogos_modais.pedir_classificar = lambda pai, rotulos, padrao, tabela, cabecalho=False, selecao=False: (
+            pedidos.append((len(rotulos), padrao, cabecalho, selecao))
+            or Escolha(Opcoes((Chave(1, "texto", True),))))
         painel.setTextCursor(tab.cellAt(0, 0).firstCursorPosition())
         c.acao("ordenar_tabela").trigger()
         drenar_eventos()
     finally:
-        dialogos_modais.pedir_ordenar = original_ord
-    checa_igual(pedidos, [(2, 0, False, False)], "o dialogo de ordenar recebe colunas, coluna do cursor, cabecalho e selecao")
+        dialogos_modais.pedir_classificar = original_ord
+    checa_igual(pedidos, [(2, 0, False, False)], "o dialogo de classificar recebe colunas, coluna do cursor, cabecalho e selecao")
     checa_igual([_texto(tab, r, 1) for r in range(3)], ["a1", "b1", "c1"], "ordenou pela coluna 2, crescente")
     painel.undo()
     checa_igual([_texto(tab, r, 1) for r in range(3)], ["c1", "b1", "a1"], "um desfazer devolve a ordem")
     _selecionar(painel, tab, 0, 0, 1, 0)
     tabelas.mesclar_celulas(painel)
     try:
-        dialogos_modais.pedir_ordenar = lambda *a: (1, "texto", True, False, False)
+        dialogos_modais.pedir_classificar = lambda *a, **k: Escolha(Opcoes((Chave(1, "texto", True),)))
         dialogos_modais.avisar = lambda pai, titulo, texto: avisos.append((titulo, texto))
         c.acao("ordenar_tabela").trigger()
     finally:
-        dialogos_modais.pedir_ordenar = original_ord
+        dialogos_modais.pedir_classificar = original_ord
         dialogos_modais.avisar = original_aviso
-    checa(len(avisos) == 1 and avisos[0][0] == "Ordenar" and "mescladas" in avisos[0][1],
+    checa(len(avisos) == 1 and avisos[0][0] == "Classificar" and "mescladas" in avisos[0][1],
           f"a recusa vira aviso com o motivo ({avisos})")
     painel.undo()
 
@@ -1046,7 +1044,7 @@ def testar_janela() -> None:
         type(painel).exibir_menu = original_menu
     itens = capturado[0] if capturado else []
     checa(any("Propriedades da tabela" in t for t in itens), "o menu de contexto oferece Propriedades da tabela")
-    checa(any("Ordenar" in t for t in itens), "e Ordenar")
+    checa(any("Classificar" in t for t in itens), "e Classificar")
 
     # saiu da tabela: a aba some e volta para a que estava
     faixa.abrir_aba(ABA_TABELA)

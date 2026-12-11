@@ -1,5 +1,6 @@
 """F9 e os campos calculados (campos2): DATE, TIME, NUMWORDS, NUMCHARS, NUMPAGES, PAGE, SECTIONPAGES,
-IF e COMPARE (`modelo/campos_calculados.py` diz o que cada um calcula e o que deixa como veio).
+IF e COMPARE (`modelo/campos_calculados.py` diz o que cada um calcula e o que deixa como veio) e, desde
+a 0.1.48, a formula de tabela `=` (`edicao/formulas_tabela.py`: a grade da tabela do campo).
 
 No corpo, o resultado de cada campo (o texto entre as marcas) e' trocado junto dos REF e SEQ de
 `edicao/referencias.atualizar_campos`, no mesmo passo de desfazer. So' entra o campo com o resultado
@@ -19,9 +20,11 @@ from datetime import datetime
 from PySide6.QtGui import QTextCharFormat, QTextCursor
 
 from editdoc.edicao import estatisticas as ed_estatisticas
+from editdoc.edicao import formulas_tabela as ed_formulas
 from editdoc.edicao import sumario as ed_sumario
 from editdoc.modelo import campos as mod_campos
 from editdoc.modelo import campos_calculados as mod
+from editdoc.modelo import formulas_tabela as mod_formulas
 from editdoc.modelo.documento import CARACTERE_OBJETO
 from editdoc.ponte_qt import campos as pq_campos
 from editdoc.ponte_qt import links as pq_links
@@ -62,9 +65,11 @@ def trocas(doc, ctx: mod.Contexto, paginas: bool = True) -> list[tuple[int, int,
     vivo; no cabecalho e no rodape viram campo de pagina (`converter_paginas`)."""
     saida: list[tuple[int, int, str]] = []
     plano = None
+    grades: dict = {}  # a grade de cada tabela, lida uma vez por passada (formulas de tabela)
     for ini, fim, campo in ed_sumario.campos(doc):
         tipo = campo.tipo()
-        if tipo not in mod.TIPOS or campo.travado:
+        formula = mod_formulas.eh_formula(campo.instrucao())
+        if (tipo not in mod.TIPOS and not formula) or campo.travado:
             continue
         if not paginas and tipo in ("PAGE", "NUMPAGES", "SECTIONPAGES"):
             continue
@@ -72,7 +77,8 @@ def trocas(doc, ctx: mod.Contexto, paginas: bool = True) -> list[tuple[int, int,
             plano = doc.toPlainText()
         if not _simples(plano, ini, fim):
             continue
-        novo = mod.resultado(campo, ini, ctx)
+        novo = (ed_formulas.resultado(doc, ini, campo, grades) if formula
+                else mod.resultado(campo, ini, ctx))
         if novo is None or novo == plano[ini + 1:fim]:
             continue
         saida.append((ini, fim, novo))
