@@ -143,6 +143,14 @@ CATALOGO: dict[str, tuple] = {
                   "(referência quebrada, conteúdo inválido ou acima dos limites) e "
                   f"{_plural(n, 'sai', 'saem')} do arquivo ao salvar.",
         True),
+    "FUNDO_PAGINA_COMPLEXO": (
+        lambda n: "A cor de fundo da página tem gradiente, textura ou padrão. O EditDoc mostra a "
+                  "cor de base e preserva o fundo no arquivo ao salvar (não o edita).",
+        False),
+    "FUNDO_PAGINA_IMAGEM": (
+        lambda n: "O plano de fundo da página usa uma imagem ou textura de arquivo, que o EditDoc "
+                  "não preserva: o fundo sai do arquivo ao salvar.",
+        True),
     "MINIATURA": (
         lambda n: "A miniatura de pré-visualização do arquivo não é mantida (mostraria o "
                   "conteúdo antigo). O Word gera outra quando salva.",

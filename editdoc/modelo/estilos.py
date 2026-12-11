@@ -152,6 +152,9 @@ class Estilos:
     #: docDefaults: propriedades de caractere e de paragrafo do documento.
     padrao_caractere: dict = field(default_factory=dict)
     padrao_paragrafo: dict = field(default_factory=dict)
+    #: O tema foi trocado na tela (0.1.48): o tema, o styles.xml sincronizado e o docDefaults vao
+    #: no JSON do catalogo (entram no desfazer); do contrario vem do catalogo-base.
+    tema_trocado: bool = False
 
     # -- consulta -------------------------------------------------------------
     def obter(self, sid: str | None) -> Estilo | None:
@@ -312,22 +315,57 @@ class Estilos:
 
     # -- serializacao (para o desfazer da tela) --------------------------------
     def para_json(self) -> str:
-        return json.dumps([_estilo_para_dict(e) for e in self.itens.values()],
-                          ensure_ascii=False, sort_keys=True)
+        itens = [_estilo_para_dict(e) for e in self.itens.values()]
+        if not self.tema_trocado:
+            return json.dumps(itens, ensure_ascii=False, sort_keys=True)
+        # Tema trocado (0.1.48): o que o tema muda no catalogo vai junto, para o desfazer.
+        return json.dumps({
+            "itens": itens,
+            "tema": _para_texto(self.tema_original),
+            "estilos_xml": _para_texto(self.xml_original),
+            "fontes_tema": self.fontes_tema,
+            "padrao_caractere": self.padrao_caractere,
+        }, ensure_ascii=False, sort_keys=True)
 
     @classmethod
     def de_json(cls, texto: str, base: "Estilos") -> "Estilos":
-        """Itens do JSON; o resto (XML original, tema, docDefaults) vem de `base`."""
+        """Itens do JSON; o resto (XML original, tema, docDefaults) vem de `base`, ou do proprio
+        JSON quando o tema foi trocado."""
         saida = cls(itens={}, xml_original=base.xml_original, tema_original=base.tema_original,
                     fontes_tema=dict(base.fontes_tema), padrao_caractere=dict(base.padrao_caractere),
                     padrao_paragrafo=dict(base.padrao_paragrafo))
+        dados = json.loads(texto)
+        if isinstance(dados, dict):
+            saida.tema_trocado = True
+            saida.tema_original = _de_texto(dados.get("tema"))
+            saida.xml_original = _de_texto(dados.get("estilos_xml"))
+            saida.fontes_tema = dict(dados.get("fontes_tema") or {})
+            saida.padrao_caractere = dict(dados.get("padrao_caractere") or {})
+            dados = dados.get("itens") or []
         validos = {f.name for f in fields(Estilo)}
-        for dado in json.loads(texto):
+        for dado in dados:
             dado = {k: v for k, v in dado.items() if k in validos}
             dado["extras"] = tuple(dado.get("extras") or ())
             estilo = Estilo(**dado)
             saida.itens[estilo.id] = estilo
         return saida
+
+
+def _para_texto(dados: bytes | None) -> str | None:
+    """Bytes de uma parte XML como texto do JSON (zlib e base64): pequeno e sem escape."""
+    if dados is None:
+        return None
+    import base64
+    import zlib
+    return base64.b64encode(zlib.compress(dados, 6)).decode("ascii")
+
+
+def _de_texto(texto: str | None) -> bytes | None:
+    if not texto:
+        return None
+    import base64
+    import zlib
+    return zlib.decompress(base64.b64decode(texto))
 
 
 def _estilo_para_dict(e: Estilo) -> dict:

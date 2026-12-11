@@ -448,7 +448,8 @@ class GravadorPacote:
     # -- partes reescritas -------------------------------------------------------------
 
     def configuracoes(self, pares_impares: bool, notas: dict | None = None,
-                      controlar: bool | None = None, sem_protecao: bool = False) -> bytes | None:
+                      controlar: bool | None = None, sem_protecao: bool = False,
+                      com_fundo: bool = False) -> bytes | None:
         """O settings.xml original com o que o EditDoc controla. None = gerar um novo.
 
         `controlar` (0.1.13): o w:trackRevisions (Revisao > Controlar alteracoes); None = como
@@ -456,6 +457,9 @@ class GravadorPacote:
 
         `sem_protecao` (0.1.43): o usuario escolheu "Editar mesmo assim" num documento protegido:
         o w:documentProtection (e o hash da senha) sai. Sem isto, volta como veio.
+
+        `com_fundo` (0.1.48): o documento tem cor de pagina (w:background): o settings.xml liga o
+        w:displayBackgroundShape, que o Word exige para mostrar o fundo.
 
         `notas` (0.1.10): sufixo ("footnotes", "endnotes") -> ids das especiais que a parte
         gravada pelo escritor tem. O footnotePr cita as especiais que existem; a parte que nao
@@ -483,6 +487,14 @@ class GravadorPacote:
                     raiz.remove(atual)
                 if controlar:
                     _inserir_em_ordem(raiz, etree.Element(q("trackRevisions")))
+        if com_fundo:
+            atual = raiz.find(q("displayBackgroundShape"))
+            if atual is None:
+                _inserir_em_ordem(raiz, etree.Element(q("displayBackgroundShape")))
+                mudou = True
+            elif (atual.get(q("val")) or "1").lower() in ("0", "false", "off"):
+                del atual.attrib[q("val")]
+                mudou = True
         if sem_protecao:
             protecao = raiz.find(q("documentProtection"))
             if protecao is not None:

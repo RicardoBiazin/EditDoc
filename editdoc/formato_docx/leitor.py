@@ -66,6 +66,7 @@ from lxml import etree
 from editdoc.formato_docx import comentarios as fx_comentarios
 from editdoc.formato_docx import notas as fx_notas
 from editdoc.formato_docx import estilos as fx_estilos
+from editdoc.formato_docx import fundo_pagina as fx_fundo
 from editdoc.formato_docx import numeracao as fx_numeracao
 from editdoc.formato_docx import opacos
 from editdoc.formato_docx import pacote as fx_pacote
@@ -2316,6 +2317,8 @@ def _ler(dados: bytes, lim: dict) -> tuple[Documento, list[Aviso]]:
         corpo = raiz.find(q("body"))
         if corpo is None:
             raise ErroDocx("XML_ESTRUTURA", "w:body ausente")
+        # Cor da pagina (0.1.48): o w:background antes do corpo.
+        fundo = fx_fundo.ler(raiz, coletor)
 
         def relacoes_de(parte: str) -> dict[str, tuple[str, str, bool]]:
             """Relacoes de uma parte: rId -> (tipo, alvo resolvido, externo)."""
@@ -2497,6 +2500,7 @@ def _ler(dados: bytes, lim: dict) -> tuple[Documento, list[Aviso]]:
                                **meta))
     doc.notas = notas
     doc.controlar_alteracoes = controlar
+    doc.fundo = fundo
     mod_numeracao.tipos_dos_paragrafos(doc)
     return doc, coletor.avisos()
 

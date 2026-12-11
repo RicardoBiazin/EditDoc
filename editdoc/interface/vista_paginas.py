@@ -49,6 +49,7 @@ from editdoc.ponte_qt import comentarios as pq_comentarios
 from editdoc.ponte_qt import notas as pq_notas
 from editdoc.ponte_qt import paginacao as pq_paginacao
 from editdoc.ponte_qt import flutuantes as pq_flutuantes
+from editdoc.ponte_qt import fundo_pagina as pq_fundo
 from editdoc.ponte_qt import listas as pq_listas
 from editdoc.ponte_qt import marcas as pq_marcas
 from editdoc.ponte_qt import propriedades as pq_props
@@ -645,6 +646,8 @@ class VistaPaginas(QAbstractScrollArea):
         #: os tiles tem fundo transparente (ha' objeto no cabecalho ou rodape, pintado antes).
         self._assinatura_flutuantes: tuple | None = None
         self._tiles_transparentes = False
+        #: Cor da pagina (0.1.48, "RRGGBB" ou None): so' a tela a pinta, nunca o PDF nem a impressao.
+        self._cor_fundo_pagina: str | None = None
         #: Cabecalho e rodape pintados por folha (0.1.8): chave -> (QPixmap, x, y) em px logicos
         #: da folha. Antes eram pintados (e os campos refeitos) em cada quadro, em cada folha.
         self._faixas_pintadas: OrderedDict = OrderedDict()
@@ -787,6 +790,10 @@ class VistaPaginas(QAbstractScrollArea):
         vb.setPageStep(max(1, vp.height()))
 
     # ----- cache de tiles -------------------------------------------------
+    def _cor_da_folha(self) -> QColor:
+        """A cor da folha na tela: a cor da pagina do documento, ou branco."""
+        return QColor("#" + self._cor_fundo_pagina) if self._cor_fundo_pagina else COR_FOLHA
+
     def _limpar_cache(self) -> None:
         # O que for pintado agora sai do layout de agora: a comparacao dos blocos refeitos
         # pela conferencia dos flutuantes (0.1.11) recomeca daqui.
@@ -1158,7 +1165,7 @@ class VistaPaginas(QAbstractScrollArea):
         pm.setDevicePixelRatio(dpr)
         # Com objeto flutuante no cabecalho ou rodape (0.1.7), a faixa e' pintada antes do
         # corpo (como no Word, ela fica atras do texto): o tile nao pode ter fundo.
-        pm.fill(Qt.GlobalColor.transparent if self._tiles_transparentes else COR_FOLHA)
+        pm.fill(Qt.GlobalColor.transparent if self._tiles_transparentes else self._cor_da_folha())
         pintor = QPainter(pm)
         desenhar_folha(pintor, self.layout_pag, n, self._transformacao_do_tile(i, j, e),
                        corpo_recorte=(i * tw - cfg.margem_esq_tw, j * tw - cfg.margem_sup_tw,
@@ -1223,7 +1230,7 @@ class VistaPaginas(QAbstractScrollArea):
         tw = TILE_PX / e
         lado = round(TILE_PX * dpr)
         corte = self.FOLGA_DE_CORTE_TW
-        fundo = Qt.GlobalColor.transparent if self._tiles_transparentes else COR_FOLHA
+        fundo = Qt.GlobalColor.transparent if self._tiles_transparentes else self._cor_da_folha()
         # O que o tile mostra, em twips do corpo (o recorte do tile pintado do zero).
         for pm, i, j, partes in itens:
             tx0, ty0 = i * tw - cfg.margem_esq_tw, j * tw - cfg.margem_sup_tw
@@ -1456,6 +1463,11 @@ class VistaPaginas(QAbstractScrollArea):
             self._limpar_cache()
             self._altura_doc_anterior = None
         self._conferir_rotulos(numerador)
+        cor_pagina = pq_fundo.cor_da_folha(self.layout_pag.doc)
+        if cor_pagina != self._cor_fundo_pagina:
+            # Cor da pagina (0.1.48): os tiles guardam o fundo; trocou, saem do cache.
+            self._cor_fundo_pagina = cor_pagina
+            self._limpar_cache()
         paginas_antes = self._paginas()
         if self.layout_pag.atualizar_secoes():
             # Secoes (0.1.12): papel, quebras derivadas ou numeracao das folhas mudaram.
@@ -1490,7 +1502,7 @@ class VistaPaginas(QAbstractScrollArea):
             folha = QRectF(x0, y0, x1 - x0, y1 - y0)
             sombra = 2.0 / dpr
             p.fillRect(folha.translated(sombra, sombra), COR_SOMBRA)
-            p.fillRect(folha, COR_FOLHA)
+            p.fillRect(folha, self._cor_da_folha())
             p.save()
             p.setClipRect(folha)
             if self._tiles_transparentes and self._faixa_editada() is None:

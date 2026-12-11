@@ -614,6 +614,9 @@ def preencher(documento_qt: QTextDocument, modelo: Documento) -> None:
     documento_qt._corpo_com_secoes = True
     # Alteracoes controladas (0.1.13): o w:trackRevisions do settings.xml.
     documento_qt._controlar_alteracoes = bool(getattr(modelo, "controlar_alteracoes", False))
+    # Cor da pagina (0.1.48): o w:background no quadro raiz (o clear() apagou o do documento velho).
+    from editdoc.ponte_qt import fundo_pagina as pq_fundo
+    pq_fundo.iniciar(documento_qt, getattr(modelo, "fundo", None))
     # Lista dada so' pelo tipo (documento montado em codigo): os numIds do escritor (0.1.4).
     modelo = materializado(modelo)
     listas.definir_catalogo_base(documento_qt, modelo.numeracao)

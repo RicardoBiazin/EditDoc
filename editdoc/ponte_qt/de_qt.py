@@ -455,5 +455,8 @@ def extrair(documento_qt: QTextDocument) -> Documento:
     doc.notas = None if getattr(documento_qt, "_notas_base", None) is None and notas.vazia()         and not notas.secao else notas
     # Alteracoes controladas (0.1.13): o w:trackRevisions.
     doc.controlar_alteracoes = bool(getattr(documento_qt, "_controlar_alteracoes", False))
+    # Cor da pagina (0.1.48).
+    from editdoc.ponte_qt import fundo_pagina as pq_fundo
+    doc.fundo = pq_fundo.fundo_de(documento_qt)
     tipos_dos_paragrafos(doc)
     return doc

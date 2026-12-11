@@ -23,6 +23,7 @@ from editdoc.edicao import notas as ed_notas
 from editdoc.edicao import referencias as ed_referencias
 from editdoc.edicao import sumario as ed_sumario
 from editdoc.formato_docx import formas as fx_formas
+from editdoc.interface import design_acoes
 from editdoc.modelo.folhas import passo_de_zoom
 
 
@@ -482,6 +483,8 @@ DEFINICOES = (
     Definicao("atualizar_campos", "Atualizar campos", ("F9",),
               dica="Atualizar os números das legendas, as referências cruzadas e as páginas "
                    "citadas (F9)"),
+    # Design (0.1.48): temas, cores, fontes e cor da pagina.
+    *(Definicao(i, t, (), dica=d) for i, t, d in design_acoes.definicoes()),
 )
 
 #: Estilos que os atalhos aplicam: id da acao -> nome canonico do Word.
@@ -864,6 +867,8 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     for id_ in ("mala_fonte", "mala_campo", "mala_previa", "mala_primeiro", "mala_anterior",
                 "mala_proximo", "mala_ultimo", "mala_ir", "mala_mesclar", "mala_pdf"):
         executores[id_] = lambda i=id_: _chamar(inserir, i)
+    # Design (0.1.48): temas, cores, fontes e cor da pagina; os dialogos sao da janela.
+    design_acoes.registrar(executores, lambda g, *a: _chamar(inserir, g, *a))
     return executores
 
 
