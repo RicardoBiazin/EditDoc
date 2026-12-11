@@ -98,7 +98,9 @@ ROTULOS = {
     "atualizar_indice": "Atualizar Índice",
     "inserir_citacao": "Inserir Citação", "editar_citacao": "Editar Citação",
     "gerenciar_fontes": "Gerenciar Fontes",
-    "propriedades_tabela": "Propriedades", "ordenar_tabela": "Ordenar",
+    "propriedades_tabela": "Propriedades", "ordenar_tabela": "Classificar",
+    "classificar_paragrafos": "Classificar", "formula_tabela": "Fórmula",
+    "converter_tabela_em_texto": "Converter em texto",
     "repetir_cabecalho": "Repetir cabeçalho", "distribuir_colunas": "Distribuir colunas",
     "distribuir_linhas": "Distribuir linhas", "mesclar_celulas": "Mesclar células",
     "dividir_celula": "Dividir células", "inserir_linha_acima": "Linha acima",
@@ -576,7 +578,7 @@ class Faixa(QFrame):
         paragrafo_corpo = _duas_linhas(
             [_botao_de_lista(c, "marcadores"), _botao_de_lista(c, "numeracao")]
             + [_botao(c, i) for i in ("diminuir_recuo", "aumentar_recuo")]
-            + [_menu("Espaçamento", espacos)],
+            + [_menu("Espaçamento", espacos), _botao(c, "classificar_paragrafos")],
             [_botao(c, i) for i in ("alinhar_esquerda", "centralizar", "alinhar_direita",
                                     "justificar", "marcas_formatacao")])
         clipboard = GrupoFaixa(
@@ -597,7 +599,8 @@ class Faixa(QFrame):
             _menu("Parágrafo", [c.acao(i) for i in (
                 "marcadores", "numeracao", "diminuir_recuo", "aumentar_recuo",
                 "alinhar_esquerda", "centralizar", "alinhar_direita", "justificar",
-                "espaco_1", "espaco_115", "espaco_15", "espaco_2", "marcas_formatacao")]))
+                "espaco_1", "espaco_115", "espaco_15", "espaco_2", "classificar_paragrafos",
+                "marcas_formatacao")]))
         edicao = GrupoFaixa(
             "Edição", _linha([_botao(c, i) for i in ("localizar", "substituir", "ir_para",
                                                        "selecionar_tudo")]),
@@ -634,6 +637,7 @@ class Faixa(QFrame):
         grade_acao.setDefaultWidget(self.seletor_grade)
         self.menu_tabela.addAction(grade_acao)
         self.menu_tabela.addAction(c.acao("inserir_tabela"))
+        self.menu_tabela.addAction(c.acao("converter_texto_em_tabela"))
         self._botao_tabela.setMenu(self.menu_tabela)
         linhas_colunas = ("inserir_linha_acima", "inserir_linha_abaixo", "inserir_coluna_esquerda",
                           "inserir_coluna_direita", "excluir_linha", "excluir_coluna")
@@ -644,7 +648,8 @@ class Faixa(QFrame):
                 [self._botao_tabela, _botao(c, "excluir_tabela")],
                 [_menu("Linhas e colunas", [c.acao(i) for i in linhas_colunas]),
                  _menu("Mesclar", [c.acao("mesclar_celulas"), c.acao("dividir_celula")])]),
-            _menu("Tabelas", [c.acao(i) for i in ("inserir_tabela", *linhas_colunas,
+            _menu("Tabelas", [c.acao(i) for i in ("inserir_tabela", "converter_texto_em_tabela",
+                                                  *linhas_colunas,
                                                   "mesclar_celulas", "dividir_celula",
                                                   "excluir_tabela")]))
         ilustracoes = GrupoFaixa(
@@ -953,8 +958,11 @@ class Faixa(QFrame):
             _menu("Tamanho", [c.acao(i) for i in (*AUTOAJUSTE_DAS_ACOES, "distribuir_colunas",
                                                   "distribuir_linhas")]))
         dados = GrupoFaixa(
-            "Dados", _duas_linhas([_botao(c, "ordenar_tabela")], [_botao(c, "repetir_cabecalho")]),
-            _menu("Dados", [c.acao(i) for i in ("ordenar_tabela", "repetir_cabecalho")]))
+            "Dados", _duas_linhas([_botao(c, "ordenar_tabela"), _botao(c, "formula_tabela")],
+                                  [_botao(c, "repetir_cabecalho"),
+                                   _botao(c, "converter_tabela_em_texto")]),
+            _menu("Dados", [c.acao(i) for i in ("ordenar_tabela", "formula_tabela",
+                                                "repetir_cabecalho", "converter_tabela_em_texto")]))
         bordas = _menu("Bordas", [c.acao(i) for i in (*BORDAS_DAS_ACOES, "bordas_dialogo")])
         bordas.menu().insertSeparator(c.acao("bordas_dialogo"))
         bordas.setToolTip("Bordas das células selecionadas")

@@ -201,8 +201,20 @@ DEFINICOES = (
     Definicao("propriedades_tabela", "Propriedades da tabela...", (),
               dica="Largura, alinhamento, altura da linha, margens das células e texto alternativo "
                    "da tabela"),
-    Definicao("ordenar_tabela", "Ordenar...", (),
-              dica="Ordenar as linhas da tabela pelo texto ou pelo número de uma coluna"),
+    Definicao("ordenar_tabela", "Classificar...", (),
+              dica="Classificar as linhas da tabela por até três colunas, como texto, número ou data"),
+    Definicao("classificar_paragrafos", "Classificar...", (),
+              dica="Classificar os parágrafos selecionados (ou as linhas da tabela) em ordem "
+                   "alfabética, numérica ou de data"),
+    Definicao("formula_tabela", "Fórmula...", (),
+              dica="Inserir na célula uma fórmula de tabela (soma, média, mínimo, máximo...); o F9 "
+                   "recalcula"),
+    Definicao("converter_tabela_em_texto", "Converter em texto...", (),
+              dica="Trocar a tabela por parágrafos, com as células separadas por tabulação, ponto e "
+                   "vírgula, vírgula ou parágrafo"),
+    Definicao("converter_texto_em_tabela", "Converter texto em tabela...", (),
+              dica="Trocar os parágrafos selecionados por uma tabela, partindo o texto por tabulação, "
+                   "ponto e vírgula, vírgula ou parágrafo"),
     Definicao("repetir_cabecalho", "Repetir linha de cabeçalho", (), True,
               "Repetir a linha (e as de cima) no alto de cada página"),
     Definicao("distribuir_colunas", "Distribuir colunas", (),
@@ -549,7 +561,8 @@ BORDAS_DAS_ACOES = {"bordas_todas": "todas", "bordas_externas": "externas",
 AUTOAJUSTE_DAS_ACOES = {"autoajuste_conteudo": "conteudo", "autoajuste_janela": "janela",
                         "autoajuste_fixa": "fixa"}
 #: Comandos da aba Layout da Tabela que so' valem com o cursor numa tabela.
-TABELA_LAYOUT = ("propriedades_tabela", "ordenar_tabela", "repetir_cabecalho", "distribuir_colunas",
+TABELA_LAYOUT = ("propriedades_tabela", "ordenar_tabela", "formula_tabela",
+                 "converter_tabela_em_texto", "repetir_cabecalho", "distribuir_colunas",
                  "distribuir_linhas", *AUTOAJUSTE_DAS_ACOES, *BORDAS_DAS_ACOES, "bordas_dialogo",
                  "sombreamento_cor", "sombreamento_nenhum", *SOMBREAMENTO_DAS_ACOES)
 #: Comandos que so' valem com o cursor numa tabela (o atualizador os habilita).
@@ -732,6 +745,10 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         # Layout da tabela: os dialogos sao da janela; o resto age direto.
         "propriedades_tabela": lambda: _chamar(inserir, "propriedades_tabela"),
         "ordenar_tabela": lambda: _chamar(inserir, "ordenar_tabela"),
+        "classificar_paragrafos": lambda: _chamar(inserir, "classificar"),
+        "formula_tabela": lambda: _chamar(inserir, "formula_tabela"),
+        "converter_tabela_em_texto": lambda: _chamar(inserir, "tabela_em_texto"),
+        "converter_texto_em_tabela": lambda: _chamar(inserir, "texto_em_tabela"),
         "bordas_dialogo": lambda: _chamar(inserir, "bordas"),
         "sombreamento_cor": lambda: _chamar(inserir, "cor_sombreamento"),
         "repetir_cabecalho": lambda: _layout_da_tabela(editor, tabelas_layout.definir_cabecalho),

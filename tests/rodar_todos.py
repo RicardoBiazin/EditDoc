@@ -106,6 +106,12 @@ SUITES = [
      "0.1.41: dividir celulas em N colunas e M linhas: grade, gridSpan/vMerge, selecao, fuzz, desfazer e arquivo"),
     ("teste_tabela_layout.py",
      "layout da tabela: propriedades, autoajuste, distribuir, bordas, sombreamento, ordenar, aba contextual e dialogos"),
+    ("teste_classificar.py",
+     "0.1.48: classificar paragrafos e linhas de tabela (3 chaves, texto/numero/data, pt-BR, desfazer, arquivo)"),
+    ("teste_formulas_tabela.py",
+     "0.1.48: formulas de tabela (campo =): avaliador sem eval, fuzz, F9 pelo campos_calculados, arquivo"),
+    ("teste_converter_tabela.py",
+     "0.1.48: converter texto em tabela e tabela em texto: separadores, runs, ida e volta, desfazer, arquivo"),
     ("teste_imagens.py",
      "imagens: bytes intactos no .docx, avisos, zoom, alca, colar, dialogo e salvar"),
     ("teste_campos.py",
@@ -228,7 +234,9 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_celulas_dividir.py", "teste_indice.py", "teste_campos_completos.py",
                                "teste_citacoes.py", "teste_bibliografia.py",
                                "teste_tabela_layout.py", "teste_mala_direta.py", "teste_comparar.py",
-                               "teste_temas.py", "teste_cor_pagina.py")
+                               "teste_temas.py", "teste_cor_pagina.py",
+                               "teste_classificar.py", "teste_formulas_tabela.py",
+                               "teste_converter_tabela.py")
 
 
 def main() -> int:
