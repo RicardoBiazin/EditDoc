@@ -95,6 +95,7 @@ from lxml import etree
 from editdoc.formato_docx import comentarios as fx_comentarios
 from editdoc.formato_docx import notas as fx_notas
 from editdoc.formato_docx import estilos as fx_estilos
+from editdoc.formato_docx import fundo_pagina as fx_fundo
 from editdoc.formato_docx import numeracao as fx_numeracao
 from editdoc.formato_docx import opacos, ordem
 from editdoc.formato_docx import pacote as fx_pacote
@@ -1009,6 +1010,10 @@ def _escrever_faixas(doc: Documento, ctx: _Ctx) -> _Faixas:
 
 def _document_xml(doc: Documento, ctx: _Ctx) -> tuple[bytes, _Faixas]:
     raiz = _raiz_de_parte("document", ctx)
+    # Cor da pagina (0.1.48): o w:background vem antes do w:body.
+    fundo = fx_fundo.elemento(getattr(doc, "fundo", None))
+    if fundo is not None:
+        raiz.append(fundo)
     body = etree.SubElement(raiz, q("body"))
     ctx.secoes_gravadas = []
     _blocos(body, doc.paragrafos, ctx, em_celula=False)
@@ -1258,11 +1263,15 @@ def _reservar_das_notas(cat, ctx: _Ctx) -> None:
 
 
 def _settings_xml(pares_impares: bool = False, notas: dict | None = None,
-                  controlar: bool = False, tab_padrao_tw: int = 708) -> bytes:
+                  controlar: bool = False, tab_padrao_tw: int = 708,
+                  com_fundo: bool = False) -> bytes:
     """settings.xml do arquivo que nao tinha um. `tab_padrao_tw` (0.1.16): a tabulacao padrao
     que o leitor supos (720 sem settings.xml, como o esquema); 708 so' no documento novo."""
     raiz = etree.Element(q("settings"), nsmap={"w": W})
     etree.SubElement(raiz, q("zoom")).set(q("percent"), "100")
+    if com_fundo:
+        # Cor da pagina (0.1.48): sem este elemento o Word nao mostra o w:background.
+        etree.SubElement(raiz, q("displayBackgroundShape"))
     if controlar:
         # Controlar alteracoes (0.1.13): na ordem do CT_Settings, antes do defaultTabStop.
         etree.SubElement(raiz, q("trackRevisions"))
@@ -1473,10 +1482,12 @@ def escrever_com_avisos(doc: Documento, como_modelo: bool = False) -> tuple[byte
     extras_tipos += [t for t in ctx.opacos.tipos if t not in extras_tipos]
     listas = set(numeracao.instancias) if numeracao is not None else set()
     controlar = bool(getattr(doc, "controlar_alteracoes", False))
+    com_fundo = fx_fundo.elemento(getattr(doc, "fundo", None)) is not None
     configuracoes = gravador.configuracoes(doc.pagina.pares_impares, especiais_notas,
-                                           controlar, bool(getattr(doc, "sem_protecao", False))) or \
+                                           controlar, bool(getattr(doc, "sem_protecao", False)),
+                                           com_fundo) or \
         _settings_xml(doc.pagina.pares_impares, especiais_notas, controlar,
-                      numeracao.tab_padrao_tw if numeracao is not None else 708)
+                      numeracao.tab_padrao_tw if numeracao is not None else 708, com_fundo)
     rels_configuracoes = gravador.relacoes_das_configuracoes()
     partes_configuracoes = [("word/_rels/settings.xml.rels", _rels_xml(rels_configuracoes))] \
         if rels_configuracoes else []

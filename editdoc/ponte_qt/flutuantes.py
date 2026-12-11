@@ -956,7 +956,7 @@ def _tema(doc: QTextDocument) -> dict:
         tema = pq_estilos.catalogo(corpo).tema_original
     except Exception:  # noqa: BLE001
         tema = None
-    chave = id(tema) if tema else 0
+    chave = tema if tema else 0  # os bytes do tema (0.1.48): id() de bytes liberado se repete
     if chave not in _TEMAS:
         if len(_TEMAS) > 16:
             _TEMAS.clear()

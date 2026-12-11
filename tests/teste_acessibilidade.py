@@ -251,7 +251,7 @@ def testar_teclado_da_faixa() -> None:
     # aba Referencias (notas) entrou, com a letra S do Word; a conferencia e' a mesma. Mala direta: a
     # aba Correspondencias entrou, com a letra M do Word.
     checa_igual(sorted(teclado.dicas_visiveis()),
-                sorted(["A", "1", "2", "P", "N", "L", "S", "M", "R", "E"]),
+                sorted(["A", "1", "2", "P", "N", "G", "L", "S", "M", "R", "E"]),
                 "as dicas das abas e do topo aparecem")
     _tecla(Key.Key_Right)
     checa_igual(janela.faixa.aba_atual(), "Inserir", "seta para a direita troca de aba")

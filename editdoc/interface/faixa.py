@@ -122,7 +122,9 @@ ABA_REVISAO = "Revisão"
 ABA_REFERENCIAS = "Referências"
 #: Mala direta, na ordem do Word (entre Referencias e Revisao).
 ABA_CORRESPONDENCIAS = "Correspondências"
-ABAS = ("Página Inicial", "Inserir", "Layout", ABA_REFERENCIAS, ABA_CORRESPONDENCIAS, ABA_REVISAO,
+#: Design (0.1.48), na ordem do Word (depois de Inserir): temas, cores, fontes e plano de fundo.
+ABA_DESIGN = "Design"
+ABAS = ("Página Inicial", "Inserir", ABA_DESIGN, "Layout", ABA_REFERENCIAS, ABA_CORRESPONDENCIAS, ABA_REVISAO,
         "Exibir", ABA_CABECALHO, ABA_TABELA)
 
 
@@ -496,6 +498,7 @@ class Faixa(QFrame):
         self._linhas: list[LinhaDeGrupos | QWidget] = []
         self._pagina_inicial = self._montar_pagina_inicial(c)
         self._inserir = self._montar_inserir(c)
+        self._design = self._montar_design(c)
         self._layout = self._montar_layout(c)
         self._referencias = self._montar_referencias(c)
         self._correspondencias = self._montar_correspondencias(c)
@@ -539,7 +542,8 @@ class Faixa(QFrame):
         topo.addWidget(self._abas, 1)
 
         # Na ordem de ABAS: o indice da aba e' o da pagina do QStackedWidget.
-        for widget in (self._pagina_inicial, self._inserir, self._layout, self._referencias,
+        for widget in (self._pagina_inicial, self._inserir, self._design, self._layout,
+                       self._referencias,
                        self._correspondencias, self._revisao, self._exibir, self._cabecalho,
                        self._tabela):
             self._conteudo.addWidget(widget)
@@ -681,6 +685,11 @@ class Faixa(QFrame):
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha
+
+    def _montar_design(self, c: Comandos) -> LinhaDeGrupos:
+        """Design (0.1.48): temas, cores, fontes e cor da pagina; ver `faixa_design.py`."""
+        from editdoc.interface import faixa_design
+        return faixa_design.montar(self, c)
 
     def _montar_layout(self, c: Comandos) -> LinhaDeGrupos:
         linhas_de_texto = ("linhas_nenhum", "linhas_continua", "linhas_pagina", "linhas_secao",
@@ -985,7 +994,7 @@ class Faixa(QFrame):
 
     def _linha_da_aba(self, nome: str):
         return {"Página Inicial": self._pagina_inicial, "Inserir": self._inserir,
-                "Layout": self._layout, ABA_REFERENCIAS: self._referencias, ABA_REVISAO: self._revisao,
+                ABA_DESIGN: self._design, "Layout": self._layout, ABA_REFERENCIAS: self._referencias, ABA_REVISAO: self._revisao,
                 "Exibir": self._exibir, ABA_TABELA: self._tabela}.get(nome)
 
     def grupos_da_aba(self, nome: str) -> list[str]:

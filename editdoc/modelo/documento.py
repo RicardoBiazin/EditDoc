@@ -528,6 +528,9 @@ class Documento:
     # Protecao contra edicao (0.1.43): True = o usuario escolheu "Editar mesmo assim", e o
     # w:documentProtection do settings.xml nao volta ao arquivo. Fora da comparacao.
     sem_protecao: bool = field(default=False, compare=False)
+    # Cor da pagina (0.1.48): o w:background do document.xml em forma canonica (c14n), ou None.
+    # Fora da comparacao, como os extras do pacote; formato_docx/fundo_pagina.py.
+    fundo: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)

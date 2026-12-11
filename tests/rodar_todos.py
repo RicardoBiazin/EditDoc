@@ -130,6 +130,10 @@ SUITES = [
      "bibliografia: referencias ABNT/APA, fontes no customXml, Word, arquivo hostil, BIBLIOGRAPHY, F9"),
     ("teste_pagina_visual.py",
      "0.1.44: bordas de pagina, numeros de linha, marca d'agua, data e hora, campo e simbolo: modelo, .docx, tela, PDF, dialogos"),
+    ("teste_temas.py",
+     "0.1.48: aba Design, Temas, Cores e Fontes: theme1.xml, estilos que citam o tema, tela, desfazer, salvar, arquivo hostil, faixa"),
+    ("teste_cor_pagina.py",
+     "0.1.48: Cor da pagina (w:background): arquivo, tela (nunca PDF nem impressao), desfazer, gradiente preservado, tema"),
     ("teste_campos_completos.py",
      "campos2: entrada de sumario (TC \\f \\l), Marcar tudo, INDEX \\r \\p \\f \\e \\l \\g, DATE/TIME/IF/NUMWORDS no F9"),
     ("teste_mala_direta.py",
@@ -223,7 +227,8 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_sumario.py", "teste_legendas.py", "teste_listas_edicao.py",
                                "teste_celulas_dividir.py", "teste_indice.py", "teste_campos_completos.py",
                                "teste_citacoes.py", "teste_bibliografia.py",
-                               "teste_tabela_layout.py", "teste_mala_direta.py", "teste_comparar.py")
+                               "teste_tabela_layout.py", "teste_mala_direta.py", "teste_comparar.py",
+                               "teste_temas.py", "teste_cor_pagina.py")
 
 
 def main() -> int:

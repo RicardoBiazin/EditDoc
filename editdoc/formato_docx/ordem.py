@@ -218,6 +218,9 @@ def validar_estrutura(raiz) -> list[str]:
     from editdoc.formato_docx import posicao
     problemas += posicao.problemas(raiz)
     problemas += validar_marcadores(raiz, opacos)
+    if raiz.tag == q("document"):
+        from editdoc.formato_docx import fundo_pagina  # 0.1.48: w:background antes do w:body
+        problemas += fundo_pagina.problemas(raiz)
     corpo = raiz.find(q("body"))
     if corpo is not None:
         blocos = [f for f in corpo if isinstance(f.tag, str) and _nome(f) != "sectPr"]
@@ -552,7 +555,8 @@ def validar(partes: dict[str, bytes], estilos_preservados=(), ids_preservados=()
     from editdoc.formato_docx import comentarios  # 0.1.6
     from editdoc.formato_docx import notas  # 0.1.10
     from editdoc.formato_docx import secoes  # 0.1.12
-    return (validar_pacote(partes) + validar_partes_xml(partes)
+    from editdoc.formato_docx import tema  # 0.1.48
+    return (validar_pacote(partes) + validar_partes_xml(partes) + tema.validar(partes)
             + validar_estilos(partes, estilos_preservados)
             + numeracao.validar(partes) + comentarios.validar(partes) + notas.validar(partes)
             + secoes.validar(partes) + revisoes.validar(partes, ids_preservados))

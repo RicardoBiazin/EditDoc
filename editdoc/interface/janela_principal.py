@@ -233,6 +233,14 @@ class JanelaPrincipal(QMainWindow):
                                      "simbolo": lambda: self.pagina_visual.simbolo(),
                                      "atualizar_campos_simples":
                                          lambda: self.pagina_visual.atualizar_campos(),
+                                     # Design (0.1.48): o controle e' criado logo abaixo.
+                                     "tema": lambda c: self.design.tema(c),
+                                     "tema_cores": lambda c: self.design.cores(c),
+                                     "tema_fontes": lambda c: self.design.fontes(c),
+                                     "cor_pagina_tema": lambda s: self.design.cor_pagina_tema(s),
+                                     "cor_pagina": lambda h: self.design.cor_pagina(h),
+                                     "cor_pagina_dialogo": lambda: self.design.cor_pagina_dialogo(),
+                                     "cor_pagina_nenhuma": lambda: self.design.cor_pagina_nenhuma(),
                                  }, ao_exibir={
                                      "criar_estilo": self.criar_estilo,
                                      "modificar_estilo": self.modificar_estilo,
@@ -280,6 +288,8 @@ class JanelaPrincipal(QMainWindow):
         self.acessibilidade_doc = AcessibilidadeDoDocumento(self)
         from editdoc.interface.pagina_visual_janela import PaginaVisual
         self.pagina_visual = PaginaVisual(self)
+        from editdoc.interface.design_janela import Design
+        self.design = Design(self)
         self.botao_arquivo = BotaoArquivo(self.comandos, self._recentes, self._abrir_recente)
         self.faixa = Faixa(self.comandos, self.painel, self.botao_arquivo)
         self.regua = Regua(self.painel)
