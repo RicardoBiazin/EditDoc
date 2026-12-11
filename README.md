@@ -229,6 +229,26 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Linha de tabela que não parte** (0.1.34): a linha com `w:cantSplit` desce inteira para a
   página seguinte, e o cabeçalho repetido (`w:tblHeader`) entra na conta; na tela, no PDF e na
   impressão. O arquivo gravado não muda.
+- **AutoCorreção e Partes Rápidas** (0.1.48): Arquivo > Opções > Revisão liga a AutoCorreção ao digitar (lista
+  editável, aspas tipográficas, maiúscula no início da frase) e Inserir > Partes Rápidas guarda trechos
+  com formatação direta, expandidos com F3. Não age com seleção, em campo, hiperlink, URL, documento
+  protegido nem com controle de alterações; Partes Rápidas não guarda imagem, tabela, campo nem nota
+  (limite de 200 partes, 2 MB), nem importa ou exporta.
+- **Classificar, fórmulas e conversão de tabela** (0.1.48): Classificar parágrafos (Início) e linhas de
+  tabela (até 3 chaves, texto/número/data, ordem pt-BR; recusa tabela com células mescladas, controle de
+  alterações ligado e revisão pendente; até 20.000 linhas). Fórmula (campo `=`: SUM, AVERAGE, MIN, MAX,
+  COUNT, PRODUCT, ABS, INT, SIGN, MOD, ROUND, IF; ABOVE, LEFT, A1:B3, `\# "0,00"`), recalculada com F9; não há
+  AND, OR, NOT nem marcador como referência. Converter texto em tabela (1 a 63 colunas) e tabela em texto.
+- **Citações e bibliografia** (0.1.48): Referências > Gerenciar Fontes, Inserir/Editar Citação (campo
+  `CITATION`), estilo ABNT, APA ou Numérico e Bibliografia (campo `BIBLIOGRAPHY`), gravados como o Word grava.
+  Só esses três estilos são formatados (outro estilo do Word fica como veio); o `\ABNT.XSL` só é entendido pelo
+  Word se o arquivo estiver instalado; só no corpo (não em cabeçalho, rodapé, nota ou caixa); ABNT cobre as
+  regras gerais da NBR 6023; mais de 5000 fontes bloqueia o gerenciador.
+- **Design** (0.1.48): aba Design (Alt+G) com Temas, Cores e Fontes (galerias prontas; trocam o tema do
+  documento e os estilos que o citam, não o texto com cor ou fonte à mão), Cor da Página (só na tela, nunca
+  no PDF nem na impressão; só cor lisa: gradiente, textura e imagem ficam intactos no arquivo), Marca d'água
+  e Bordas da Página. Sem prévia ao passar o mouse, sem esquema personalizado, só fontes latinas; tema com
+  imagem ligada não é trocado.
 - **Verificar acessibilidade** (0.1.47): Revisão > Verificar acessibilidade lista os problemas por gravidade, clicáveis,
   com "como corrigir"; texto alternativo (e "decorativa") para imagens, formas, caixas e tabelas.
 - **Estrutura de tópicos** (0.1.47): Exibir > Estrutura recolhe/expande por título, promove e rebaixa títulos e

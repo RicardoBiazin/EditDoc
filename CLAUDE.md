@@ -172,6 +172,25 @@ causou defeito.
   fatias), `edicao/texto_alternativo.py`, `edicao/estrutura.py` (promover, rebaixar, mover secao),
   `interface/painel_acessibilidade.py`, `interface/acessibilidade_janela.py`,
   `interface/dialogo_texto_alternativo.py`.
+- AutoCorrecao e Partes Rapidas (0.1.48): `modelo/autocorrecao.py` (regras puras: `corrigir`, listas validas),
+  `interface/autocorrecao.py` (`AutoCorrecao(painel)`; ganchos `depois_de_digitar` e `antes_do_enter` em
+  `PainelDocumento._tecla`), `interface/dialogo_autocorrecao.py`, nove chaves `autocorrecao_*` em
+  `configuracao.py`; `modelo/autotexto.py`, `armazenamento/partes_rapidas.py` (`partes_rapidas.json`,
+  gravacao atomica), `edicao/autotexto.py`, `interface/partes_rapidas.py`; comandos `partes_salvar` e
+  `partes_expandir` (F3) fora de `protecao.LEITURA`.
+- Dados de tabela (0.1.48): `modelo/classificar.py`, `edicao/classificar.py` (QCollator pt-BR, uma etapa de
+  desfazer), `modelo/formulas_tabela.py` (descida recursiva, sem eval/exec, nunca levanta),
+  `edicao/formulas_tabela.py`, `edicao/converter_tabela.py`, `interface/dialogo_classificar.py`,
+  `dialogo_dados_tabela.py`, `dados_tabela_janela.py`; o F9 das formulas entra por
+  `edicao/campos_calculados.trocas` (nao criar F9 paralelo).
+- Citacoes e bibliografia (0.1.48): `modelo/citacoes.py` (fontes, ABNT/APA/numerico; sem Qt),
+  `formato_docx/citacoes.py` (`b:Sources` em `customXml/itemN.xml`, GUID no itemProps),
+  `edicao/citacoes.py` (resolvedor do F9: `Contexto.citacao`), `interface/citacoes_janela.py`
+  (`ControleDeCitacoes`), `interface/dialogo_fontes.py`.
+- Aba Design (0.1.48): `modelo/temas.py` (galerias, conta de tint/shade do Word), `formato_docx/tema.py` e
+  `tema_catalogo.py` (trocar `theme1.xml` e os estilos que o citam), `formato_docx/fundo_pagina.py`,
+  `ponte_qt/fundo_pagina.py`, `edicao/temas.py`, `edicao/cor_pagina.py`, `interface/design_acoes.py`,
+  `design_janela.py`, `faixa_design.py`; nenhum comando entra em `protecao.LEITURA`.
 - Sumario (branch `sumario`): `modelo/sumario.py` (opcoes do TOC, linhas, sem Qt) e
   `edicao/sumario.py` (achar o campo pelas marcas, titulos pelo nivel do bloco, marcadores `_Toc`,
   inserir, atualizar, numeros pela pagina do PAGE); testes em `tests/teste_sumario.py`.
@@ -576,3 +595,10 @@ Testar uma tecla é apertar a tecla (`QTest.keyClick`), não chamar o método.
 | Mover secao no inicio do documento | O Qt perde o formato do bloco; `_mover_blocos` regrava os formatos guardados. Nao simplificar. |
 | `aplicar_estilo("heading N")`, N > 3 | Depende de `estilos_latentes()` criar Titulo 4 a 9; `_mudar_nivel` confere e recusa. |
 | Verificacao de acessibilidade | Nunca sincrona: gerador `Verificacao.passo(orcamento_s)` em fatias de 10 ms, tetos 300 por codigo e 1500 no total. |
+| Autocorrecao: desfazer | Um passo por correcao: a tecla entra primeiro e a correcao roda depois em `beginEditBlock/endEditBlock` proprio; nao unir os dois. `EDITDOC_AUTOCORRECAO=0` a desliga (`tests/ajudantes.preparar_qt` faz `setdefault` 0; as suites novas definem antes). Campo e' `MarcaCampo` (U+FFFC) e hiperlink e' `PROP_LINK`: a checagem usa os dois. |
+| Classificar | Move a celula inteira; `w:tblHeader` nao se move; celula mesclada: recusar com motivo. Selecionar ate' um paragrafo vazio no fim nao o inclui. Formula: a propria celula fica fora de SUM(ABOVE); `,` so' separa argumento fora de digitos; nunca `eval`/`int()` no texto da celula (`numero_da_celula`, `numero_do_texto`). |
+| Fontes bibliograficas | Parte opaca: o `Catalogo` so' regrava `b:Sources` se `modificado`; cada fonte guarda o XML original (`bruto`); nunca criar segunda parte de fontes; GUID invalido vira aviso; `ler` nunca levanta; mais de 5000 fontes = `bloqueio`. `Catalogo.estilo` `None` (Chicago etc.): `texto_da_citacao` devolve `None` e o F9 deixa o campo. F9 sem mudanca nao cria passo de desfazer. |
+| `availableUndoSteps` | Nao conta passos de verdade: "um passo de desfazer" se prova com um Ctrl+Z que restaura o texto inteiro; o contador so' prova "nada mudou". |
+| Tema (aba Design) | `QMenu` nao tem `setIconSize` (use `QProxyStyle`, instancias num dicionario do modulo). O tint do Word: `themeTint="66"` = mais claro 60%. O desfazer do tema cabe em UM `beginEditBlock` (catalogo, propriedades dos blocos e fundo). Tema opaco (relacao propria) nao e' trocado. Validacao na gravacao e' frouxa (so' o XML abrir). `ponte_qt/flutuantes._TEMAS` usa os bytes como chave, nao `id()`. |
+| Cor da pagina | `w:background` vem ANTES do `w:body` e so' aparece no Word com `displayBackgroundShape`. So' a tela pinta (`vista_paginas`, `_tile`, `paintEvent`); `desenhar_folha`/`impressao.pintar_pagina` (PDF e impressao) nunca. Trocar a cor limpa o cache de tiles. |
+| Aba nova | Atualizar `ABAS` em `tests/teste_galeria.py` e a lista de letras de dica em `tests/teste_acessibilidade.py` (G entrou). |

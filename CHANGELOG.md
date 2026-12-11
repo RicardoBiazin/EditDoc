@@ -1,3 +1,33 @@
+## 0.1.48 - 2026-12-11
+
+AutoCorreção, Partes Rápidas, Classificar e fórmulas de tabela, citações e bibliografia, e a aba Design.
+
+- **AutoCorreção ao digitar** (Arquivo > Opções > Revisão): lista editável de "substituir por" ((c) vira ©,
+  (r), (tm), reticências, travessão, setas...), aspas e apóstrofo tipográficos em pt-BR, maiúscula no início da
+  frase, correção de DUas MAiúsculas, dias da semana (opcional) e listas de exceções. A troca ocorre ao digitar
+  espaço, pontuação ou Enter, e um Ctrl+Z desfaz só a correção. Nunca age em campo, hiperlink, URL ou e-mail,
+  com seleção, em documento protegido ou somente leitura, nem com controle de alterações ligado.
+- **Partes Rápidas** (Inserir): salvar a seleção numa galeria (JSON na pasta de configuração, gravação
+  atômica, leitura tolerante a arquivo hostil), inserir, excluir e expandir pelo nome com **F3**.
+- **Classificar** parágrafos (Início) e linhas de tabela (Layout da Tabela): até 3 chaves, texto/número/data,
+  crescente/decrescente, linha de cabeçalho, ordem do português (QCollator); a linha inteira anda com a
+  formatação e o cabeçalho repetido fica no lugar. Recusa, com o motivo, tabela com células mescladas.
+- **Fórmulas de tabela**: campo `=` (SUM, AVERAGE, MIN, MAX, COUNT, PRODUCT, ABS, INT, SIGN, MOD, ROUND, IF;
+  ABOVE, LEFT, A1:B3; `\# "0,00"`; vírgula decimal) com resultado em cache; F9 recalcula pelo caminho
+  único dos campos calculados. Avaliador próprio, sem eval/exec, que nunca levanta exceção ("!Erro de
+  sintaxe", "!Divisão por zero").
+- **Converter texto em tabela** e **tabela em texto** (tabulação, ponto e vírgula, vírgula ou parágrafo).
+- **Citações e Bibliografia** (Referências): Gerenciar Fontes (livro, artigo, capítulo, site, relatório,
+  tese), Inserir/Editar Citação (campo `CITATION`), estilo ABNT, APA ou Numérico e Inserir Bibliografia
+  (campo `BIBLIOGRAPHY`). Fontes gravadas como o Word grava (`customXml/itemN.xml`, `b:Sources`); o
+  `customXml` de terceiros fica intacto; F9 refaz citações e bibliografia.
+- **Aba Design**: Temas (8), Cores (10) e Fontes (10 pares) trocam o `theme1.xml` e os estilos que citam o
+  tema, num passo de desfazer; Cor da Página (só na tela, nunca no PDF nem na impressão); atalhos para Marca
+  d'água e Bordas da Página. Tema com imagem ligada é preservado e não é trocado.
+- Provas: `teste_autocorrecao` (162), `teste_autotexto` (99), `teste_classificar` (134),
+  `teste_formulas_tabela` (171), `teste_converter_tabela` (100), `teste_citacoes` (163),
+  `teste_bibliografia` (153), `teste_temas` (212) e `teste_cor_pagina` (97).
+
 ## 0.1.47 - 2026-12-10
 
 Acessibilidade e estrutura de tópicos.
