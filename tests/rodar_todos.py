@@ -124,6 +124,10 @@ SUITES = [
      "0.1.37: legendas (SEQ), indice de ilustracoes, referencia cruzada, F9, sumario com numero de lista, \\t, \\b"),
     ("teste_indice.py",
      "0.1.41: indice remissivo (XE e INDEX): marcar entrada, inserir, atualizar, F9, ordem, paginas, Word"),
+    ("teste_citacoes.py",
+     "citacoes: CITATION em ABNT, APA e numerico, fontes, inserir, editar, estilo, F9, desfazer, salvar e reabrir"),
+    ("teste_bibliografia.py",
+     "bibliografia: referencias ABNT/APA, fontes no customXml, Word, arquivo hostil, BIBLIOGRAPHY, F9"),
     ("teste_pagina_visual.py",
      "0.1.44: bordas de pagina, numeros de linha, marca d'agua, data e hora, campo e simbolo: modelo, .docx, tela, PDF, dialogos"),
     ("teste_campos_completos.py",
@@ -218,6 +222,7 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_notas.py", "teste_desempenho.py", "teste_formulario.py",
                                "teste_sumario.py", "teste_legendas.py", "teste_listas_edicao.py",
                                "teste_celulas_dividir.py", "teste_indice.py", "teste_campos_completos.py",
+                               "teste_citacoes.py", "teste_bibliografia.py",
                                "teste_tabela_layout.py", "teste_mala_direta.py", "teste_comparar.py")
 
 

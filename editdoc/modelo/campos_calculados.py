@@ -32,7 +32,7 @@ from editdoc.modelo.documento import Campo
 
 #: Os campos que `resultado` sabe calcular.
 TIPOS = ("DATE", "TIME", "NUMWORDS", "NUMCHARS", "NUMPAGES", "PAGE", "SECTIONPAGES", "IF",
-         "COMPARE")
+         "COMPARE", "CITATION")
 #: Campos de dentro de um IF cujo resultado guardado vale.
 _ALINHADOS = ("REF", "PAGEREF", "SEQ", "MERGEFIELD", "NUMPAGES", "NUMWORDS", "NUMCHARS", "DATE",
               "TIME")
@@ -64,6 +64,8 @@ class Contexto:
     caracteres: Callable[[], int]
     #: (instrucao, posicao do campo) -> o valor de PAGE, NUMPAGES ou SECTIONPAGES ali
     valor_de_pagina: Callable[[str, int], str]
+    #: o texto de um CITATION (`edicao/citacoes.resolvedor`); None = o editor nao tem fontes
+    citacao: Callable[[Campo], str | None] | None = None
 
 
 # -- leitura da instrucao -------------------------------------------------------------------------
@@ -342,6 +344,8 @@ def resultado(campo: Campo, posicao: int, ctx: Contexto) -> str | None:
         return None
     if tipo in ("IF", "COMPARE"):
         return _se_ou_comparar(campo, tipo)
+    if tipo == "CITATION":
+        return ctx.citacao(campo) if ctx.citacao is not None else None
     if any(not isinstance(p, str) for p in campo.codigo):
         return None  # campo dentro do codigo (so' o IF e o COMPARE entendem)
     tokens = _tokens(instrucao)

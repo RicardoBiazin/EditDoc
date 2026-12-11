@@ -203,6 +203,12 @@ class JanelaPrincipal(QMainWindow):
                                      "entrada_indice": self.marcar_entrada_indice,
                                      "entrada_sumario": self.marcar_entrada_sumario,
                                      "indice": self.inserir_indice,
+                                     # Citacoes e bibliografia: o controle e' criado logo depois
+                                     # do comparador.
+                                     **{g: (lambda *a, g=g: self.citacoes.ganchos()[g](*a))
+                                        for g in ("fontes", "citacao", "editar_citacao",
+                                                  "estilo_citacao", "bibliografia",
+                                                  "atualizar_bibliografia")},
                                      # Mala direta: o controle e' criado logo abaixo.
                                      "mala_fonte": lambda: self.mala_direta.selecionar_fonte(),
                                      "mala_campo": lambda: self.mala_direta.inserir_campo(),
@@ -268,6 +274,8 @@ class JanelaPrincipal(QMainWindow):
         self.mala_direta = MalaDireta(self)
         from editdoc.interface.comparar_janela import Comparador
         self.comparador = Comparador(self)
+        from editdoc.interface.citacoes_janela import ControleDeCitacoes
+        self.citacoes = ControleDeCitacoes(self)
         from editdoc.interface.acessibilidade_janela import AcessibilidadeDoDocumento
         self.acessibilidade_doc = AcessibilidadeDoDocumento(self)
         from editdoc.interface.pagina_visual_janela import PaginaVisual
@@ -670,6 +678,8 @@ class JanelaPrincipal(QMainWindow):
         c.acao("mostrar_comentarios").setChecked(not self.dock_comentarios.isHidden())
         if hasattr(self, "revisoes"):
             self.revisoes.sintonizar()  # 0.1.13
+        if hasattr(self, "citacoes"):
+            self.citacoes.sintonizar()
 
     def _estilo_escolhido(self, sid: str) -> None:
         ed_estilos.aplicar_estilo(self.painel, sid)
@@ -1465,6 +1475,8 @@ class JanelaPrincipal(QMainWindow):
         self.caminho = caminho
         self._assinatura = assinatura(caminho)
         self._avisos = list(avisos)
+        # Citacoes (fontes do customXml): os avisos do que nao serviu entram na lista.
+        self._avisos += self.citacoes.ao_carregar(modelo.pacote)
         cursor = self.painel.textCursor()
         cursor.movePosition(cursor.MoveOperation.Start)
         self.painel.setTextCursor(cursor)
@@ -1506,7 +1518,7 @@ class JanelaPrincipal(QMainWindow):
         modelo.titulo = self._titulo
         modelo.autor = self._autor
         modelo.criado_em = self._criado_em
-        modelo.pacote = self._pacote
+        modelo.pacote = self.citacoes.pacote_para_gravar(self._pacote)
         modelo.sem_protecao = self.protecao.remover_ao_salvar()
         return modelo
 

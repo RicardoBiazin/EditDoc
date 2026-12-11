@@ -433,6 +433,27 @@ DEFINICOES = (
                    "a página de cada uma"),
     Definicao("atualizar_indice", "Atualizar índice", (),
               dica="Atualizar o índice remissivo: as entradas marcadas e os números de página"),
+    # Referencias: citacoes e bibliografia (fontes, CITATION e BIBLIOGRAPHY).
+    Definicao("gerenciar_fontes", "Gerenciar fontes...", (),
+              dica="Cadastrar, editar e excluir as fontes bibliográficas do documento (livro, artigo, "
+                   "capítulo, site, relatório, tese)"),
+    Definicao("inserir_citacao", "Inserir citação...", (),
+              dica="Inserir no cursor a citação de uma fonte (campo CITATION), no estilo escolhido"),
+    Definicao("editar_citacao", "Editar citação...", (),
+              dica="Mudar a fonte, a página e as opções da citação em que o cursor está"),
+    Definicao("estilo_citacao_abnt", "ABNT", (), True,
+              "Estilo de citação ABNT: (AUTOR, 2020) e referências da NBR 6023"),
+    Definicao("estilo_citacao_apa", "APA", (), True,
+              "Estilo de citação APA: (Autor, 2020) e referências em APA"),
+    Definicao("estilo_citacao_numerico", "Numérico", (), True,
+              "Estilo de citação numérico: [1], na ordem em que as fontes aparecem"),
+    Definicao("inserir_bibliografia", "Inserir bibliografia", (),
+              dica="Inserir no cursor a lista das fontes citadas (campo BIBLIOGRAPHY), no estilo "
+                   "escolhido"),
+    Definicao("inserir_referencias", "Inserir referências com título", (),
+              dica="Inserir o título \"Referências\" (Título 1) e a lista das fontes citadas"),
+    Definicao("atualizar_bibliografia", "Atualizar bibliografia", (),
+              dica="Refazer a lista das fontes citadas e o texto das citações (F9 atualiza também)"),
     # Layout de pagina visual (0.1.44): bordas, numeros de linha, marca d'agua; data e hora, campo
     # e simbolo.
     Definicao("bordas_pagina", "Bordas da página...", (),
@@ -854,6 +875,16 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
     executores["marcar_entrada_indice"] = lambda: _chamar(inserir, "entrada_indice")
     executores["inserir_indice"] = lambda: _chamar(inserir, "indice")
     executores["atualizar_indice"] = lambda: ed_indice.atualizar_indice(editor)
+    # Citacoes e bibliografia: os dialogos e o catalogo de fontes sao da janela.
+    executores["gerenciar_fontes"] = lambda: _chamar(inserir, "fontes")
+    executores["inserir_citacao"] = lambda: _chamar(inserir, "citacao")
+    executores["editar_citacao"] = lambda: _chamar(inserir, "editar_citacao")
+    for id_, estilo in (("estilo_citacao_abnt", "abnt"), ("estilo_citacao_apa", "apa"),
+                        ("estilo_citacao_numerico", "numerico")):
+        executores[id_] = lambda e=estilo: _chamar(inserir, "estilo_citacao", e)
+    executores["inserir_bibliografia"] = lambda: _chamar(inserir, "bibliografia", False)
+    executores["inserir_referencias"] = lambda: _chamar(inserir, "bibliografia", True)
+    executores["atualizar_bibliografia"] = lambda: _chamar(inserir, "atualizar_bibliografia")
     executores["atualizar_campos"] = lambda: (ed_referencias.atualizar_campos(editor),
                                               _chamar(inserir, "atualizar_campos_simples"))
     # Layout de pagina visual (0.1.44): os dialogos e a aplicacao sao da janela.

@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from PySide6.QtGui import QTextCursor
 
 from editdoc.edicao import campos_calculados as ed_calc
+from editdoc.edicao import citacoes as ed_citacoes
 from editdoc.edicao import indice as ed_indice
 from editdoc.edicao import legendas as ed_leg
 from editdoc.edicao import sumario as ed_sumario
@@ -307,11 +308,15 @@ def atualizar_campos(editor) -> bool:
     n_indices, _entradas = ed_indice.atualizar(
         editor, so_se_mudou=True,
         juntar=bool(n_seq or trocas or calculados or mudou_paginas), todos=True)
+    n_bibliografias = ed_citacoes.atualizar_bibliografia(
+        editor, so_se_mudou=True,
+        juntar=bool(n_seq or trocas or calculados or mudou_paginas or n_indices), todos=True)
     n_paginas_faixa, n_faixa = ed_calc.atualizar_faixas(editor, ctx)
     ed_sumario._depois(editor)
     n_ref = len(trocas)
     n_calc = len(calculados)
-    if not (n_seq or n_ref or n_calc or mudou_paginas or n_indices or n_paginas_faixa or n_faixa):
+    if not (n_seq or n_ref or n_calc or mudou_paginas or n_indices or n_bibliografias
+            or n_paginas_faixa or n_faixa):
         _recado(editor, "Os campos já estavam atualizados.")
         return True
     partes = []
@@ -327,5 +332,7 @@ def atualizar_campos(editor) -> bool:
         partes.append("números de página")
     if n_indices:
         partes.append("índice remissivo" if n_indices == 1 else f"{n_indices} índices remissivos")
+    if n_bibliografias:
+        partes.append("bibliografia" if n_bibliografias == 1 else f"{n_bibliografias} bibliografias")
     _recado(editor, "Campos atualizados: " + ", ".join(partes) + ".")
     return True

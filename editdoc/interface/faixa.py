@@ -96,6 +96,8 @@ ROTULOS = {
     "atualizar_campos": "Atualizar Campos",
     "marcar_entrada_indice": "Marcar Entrada", "inserir_indice": "Inserir Índice",
     "atualizar_indice": "Atualizar Índice",
+    "inserir_citacao": "Inserir Citação", "editar_citacao": "Editar Citação",
+    "gerenciar_fontes": "Gerenciar Fontes",
     "propriedades_tabela": "Propriedades", "ordenar_tabela": "Ordenar",
     "repetir_cabecalho": "Repetir cabeçalho", "distribuir_colunas": "Distribuir colunas",
     "distribuir_linhas": "Distribuir linhas", "mesclar_celulas": "Mesclar células",
@@ -766,6 +768,18 @@ class Faixa(QFrame):
                 [_botao(c, "atualizar_indice")]),
             _menu("Índice", [c.acao(i) for i in (
                 "marcar_entrada_indice", "inserir_indice", "atualizar_indice")]))
+        citacoes = GrupoFaixa(
+            "Citações e Bibliografia", _duas_linhas(
+                [_botao(c, "inserir_citacao"), _botao(c, "editar_citacao"),
+                 _botao(c, "gerenciar_fontes")],
+                [_menu("Estilo", [c.acao(i) for i in (
+                    "estilo_citacao_abnt", "estilo_citacao_apa", "estilo_citacao_numerico")]),
+                 _menu("Bibliografia", [c.acao(i) for i in (
+                     "inserir_bibliografia", "inserir_referencias", "atualizar_bibliografia")])]),
+            _menu("Citações", [c.acao(i) for i in (
+                "inserir_citacao", "editar_citacao", "gerenciar_fontes", "estilo_citacao_abnt",
+                "estilo_citacao_apa", "estilo_citacao_numerico", "inserir_bibliografia",
+                "inserir_referencias", "atualizar_bibliografia")]))
         notas = GrupoFaixa(
             "Notas de Rodapé", _duas_linhas(
                 [_botao(c, "inserir_nota_rodape"), _botao(c, "inserir_nota_fim")],
@@ -774,8 +788,8 @@ class Faixa(QFrame):
             _menu("Notas de Rodapé", [c.acao(i) for i in (
                 "inserir_nota_rodape", "inserir_nota_fim", "proxima_nota", "nota_anterior",
                 "opcoes_notas")]))
-        linha = LinhaDeGrupos([sumario, notas, legendas, indice_remissivo],
-                              [indice_remissivo, legendas, notas, sumario])
+        linha = LinhaDeGrupos([sumario, notas, citacoes, legendas, indice_remissivo],
+                              [indice_remissivo, legendas, citacoes, notas, sumario])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
         self._linhas.append(linha)
         return linha

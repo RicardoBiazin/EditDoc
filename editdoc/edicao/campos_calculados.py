@@ -45,8 +45,10 @@ def contexto(editor) -> mod.Contexto:
         folha = max(0, layout.pagina_do_cursor(posicao))
         return layout.contexto_campos.valor(instrucao, folha)
 
+    from editdoc.edicao import citacoes as ed_citacoes  # CITATION: o texto vem das fontes
     return mod.Contexto(agora, lambda: contagem().palavras,
-                        lambda: contagem().caracteres_sem_espacos, valor_de_pagina)
+                        lambda: contagem().caracteres_sem_espacos, valor_de_pagina,
+                        ed_citacoes.resolvedor(editor))
 
 
 def _simples(plano: str, ini: int, fim: int) -> bool:
