@@ -243,6 +243,12 @@ DEFINICOES = (
       for id_, (nome, _hex) in _SOMBREAMENTOS.items()),
     Definicao("inserir_imagem", "Imagem...", (), dica="Inserir imagem de um arquivo"),
     Definicao("tamanho_imagem", "Tamanho da imagem...", (), dica="Tamanho da imagem em centímetros"),
+    # Equacoes (sem numero de versao ainda): inserir e editar pelo texto linear.
+    Definicao("inserir_equacao", "Equação...", ("Alt+=",),
+              dica="Inserir uma equação escrita em texto (frações, raízes, somatórios, matrizes) "
+                   "(Alt+=)"),
+    Definicao("editar_equacao", "Editar equação...", (),
+              dica="Editar a equação selecionada (duplo clique ou Enter na equação)"),
     # Objetos (0.1.9): posicao, tamanho e quebra de texto do objeto selecionado.
     Definicao("posicao_tamanho", "Posição e tamanho...", (),
               dica="Posição na página, tamanho e quebra de texto do objeto selecionado"),
@@ -782,6 +788,8 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         executores_inserir[id_] = lambda f=formato: _chamar(layout, "formato_numero", f)
     for id_, quebra in QUEBRA_DAS_ACOES.items():
         executores_inserir[id_] = lambda q=quebra: _quebra(editor, q)
+    executores_inserir["inserir_equacao"] = lambda: editor.inserir_equacao()
+    executores_inserir["editar_equacao"] = lambda: editor.editar_equacao()
     # Formas (0.1.45): inserir, texto e ordem agem no painel; so' o dialogo do formato e' da janela.
     executores_inserir["inserir_caixa_texto"] = lambda: editor.inserir_forma("caixa_de_texto")
     for id_, chave in FORMA_DAS_ACOES.items():

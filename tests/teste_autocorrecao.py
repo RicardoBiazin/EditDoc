@@ -568,4 +568,15 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # O Qt derruba o processo (0xC0000409) em 2 de cada 8 saidas normais depois de varias janelas
+    # fechadas, mesmo com todas as verificacoes ok (ja na 0.1.48). Sair sem a destruicao do
+    # interpretador evita o falso "PROBLEMA" do rodar_todos; a pasta descartavel sai a mao.
+    import shutil
+    import sys
+
+    _codigo = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if os.environ.get("EDITDOC_APPDATA_ISOLADO"):
+        shutil.rmtree(os.environ.get("APPDATA", ""), ignore_errors=True)
+    os._exit(_codigo)

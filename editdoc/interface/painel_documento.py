@@ -1130,6 +1130,181 @@ class PainelDocumento(VistaPaginas):
             self.viewport().update()
         return mudou
 
+    # ----- equacoes (0.1.49) ---------------------------------------------------
+    def equacao_selecionada(self, so_selecionada: bool = False) -> int | None:
+        """Posicao da equacao selecionada sozinha, ou ao lado do caret (a menos que
+        `so_selecionada`). So' olha o formato do caractere: barato, o atualizador chama a cada
+        movimento do cursor."""
+        from editdoc.edicao import equacoes as ed_equacoes
+        doc = self.document()
+        c = self._cursor
+        # characterAt primeiro: sem objeto no texto, o caminho da tecla nao aloca cursor nem le formato.
+        if c.hasSelection():
+            if c.selectionEnd() - c.selectionStart() == 1 and \
+                    doc.characterAt(c.selectionStart()) == "￼" and \
+                    ed_equacoes.equacao_em(doc, c.selectionStart()) is not None:
+                return c.selectionStart()
+            return None
+        if so_selecionada:
+            return None
+        for k in (c.position(), c.position() - 1):
+            if k >= 0 and doc.characterAt(k) == "￼" and \
+                    ed_equacoes.equacao_em(doc, k) is not None:
+                return k
+        return None
+
+    def estado_da_equacao(self):
+        """O `edicao.equacoes.Estado` da equacao selecionada ou ao lado do caret, ou None. E'
+        o que o atualizador usa para habilitar "Editar equacao"."""
+        from editdoc.edicao import equacoes as ed_equacoes
+        pos = self.equacao_selecionada()
+        return ed_equacoes.estado_em(self.document(), pos) if pos is not None else None
+
+    def equacao_em(self, p: QPointF) -> int | None:
+        """Posicao da equacao sob o ponto do viewport, ou None (so' no corpo). Pelo x do
+        caractere: o clique no texto ao lado nao pega a equacao."""
+        from editdoc.edicao import equacoes as ed_equacoes
+        if not self._no_corpo():
+            return None
+        pos = self.posicao_em(p)
+        doc = self.layout_pag.doc
+        m = self._mapa()
+        for k in (pos, pos - 1):
+            if k < 0 or ed_equacoes.equacao_em(doc, k) is None:
+                continue
+            ini = self.layout_pag.retangulo_cursor(k)
+            fim = self.layout_pag.retangulo_cursor(k + 1)
+            x0, _y0 = m.doc_para_tela(ini.x(), ini.y(), self._paginas())
+            x1, _y1 = m.doc_para_tela(fim.x(), fim.y(), self._paginas())
+            if abs(fim.y() - ini.y()) > 1 or min(x0, x1) - 2 <= p.x() <= max(x0, x1) + 2:
+                return k
+        return None
+
+    @_editavel
+    def inserir_equacao(self) -> int | None:
+        """Abre o dialogo e insere a equacao no cursor (um passo de desfazer). Devolve a posicao
+        do objeto, ou None se cancelou."""
+        from editdoc.interface import dialogo_equacao
+        pedido = dialogo_equacao.pedir(self, "", False, "Inserir equação")
+        if pedido is None:
+            return None
+        obj, bloco = pedido
+        return self.colocar_equacao(obj, bloco)
+
+    @_editavel
+    def colocar_equacao(self, obj, bloco: bool) -> int | None:
+        """Insere o objeto de equacao no cursor, na linha ou em bloco (sozinho no paragrafo,
+        com o texto de antes acima e o de depois abaixo). Um passo de desfazer."""
+        c = self._cursor
+        c.beginEditBlock()
+        try:
+            if c.hasSelection():
+                c.setPosition(c.selectionEnd() if self.equacao_selecionada(True) is not None
+                              else c.selectionStart())
+            pos = self._equacao_no_cursor(obj, bloco)
+        finally:
+            c.endEditBlock()
+        self._depois_da_equacao(pos)
+        return pos
+
+    def _equacao_no_cursor(self, obj, bloco: bool) -> int:
+        """O miolo da insercao (quem chama abre o bloco de edicao): o objeto no cursor, com o
+        formato que o texto digitado ali teria, e os paragrafos partidos se for em bloco."""
+        c = self._cursor
+        self._limpar_estrutural()
+        if bloco and not c.atBlockStart():
+            self._quebrar(False)
+        formato = c.charFormat()
+        para_digitar = ed_links.formato_para_digitar(self.document(), c.position(), formato)
+        rev = ed_revisoes.formato_para_digitar(self, para_digitar)
+        if rev is not None:
+            para_digitar = rev
+        limpo = QTextCharFormat(para_digitar)
+        for propriedade in (*_PROPS_IMAGEM, *pq_campos.PROPS_DE_CAMPO, *pq_opacos.PROPS_DE_OPACO,
+                            *pq_marcas.PROPS_DE_MARCA, *pq_secoes.PROPS_DE_QUEBRA):
+            limpo.clearProperty(propriedade)
+        pq_props.sem_oculto(limpo)
+        pos = c.position()
+        pq_opacos.inserir(c, obj, limpo)
+        if bloco:
+            self._quebrar(False)  # o que vem depois do objeto vai para o paragrafo de baixo
+        return pos
+
+    def _depois_da_equacao(self, pos: int) -> None:
+        """Refaz a tela e deixa o caret depois da equacao (na linha) ou no paragrafo de baixo (em
+        bloco): quem insere continua digitando."""
+        self._limpar_cache()
+        self._altura_doc_anterior = None
+        if self._no_corpo():
+            self.layout_pag.atualizar_flutuantes()
+        self._arrastando = False
+        self._depois_de_mover()
+
+    @_editavel
+    def editar_equacao(self, pos: int | None = None) -> bool:
+        """Abre a equacao em `pos` (ou a selecionada) no dialogo. A que o texto linear nao
+        representa abre so' para leitura, com o motivo. True se mudou (um passo de desfazer)."""
+        from editdoc.edicao import equacoes as ed_equacoes
+        from editdoc.interface import dialogo_equacao
+        pos = self.equacao_selecionada() if pos is None else pos
+        if pos is None:
+            return False
+        obj = ed_equacoes.equacao_em(self.document(), pos)
+        if obj is None:
+            return False
+        est = ed_equacoes.estado_de(obj)
+        if not est.editavel:
+            self.mensagem.emit("Esta equação não pode ser editada aqui: " + (est.motivo or "") +
+                               ". Ela continua no arquivo, sem mudança.")
+            dialogo_equacao.mostrar(self, obj, est.motivo or "forma não suportada")
+            return False
+        pedido = dialogo_equacao.pedir(self, est.linear or "", est.bloco, "Editar equação", est.jc)
+        if pedido is None:
+            return False
+        novo, bloco = pedido
+        if novo.xml == obj.xml:
+            return False
+        return self.trocar_equacao(pos, novo, bloco)
+
+    @_editavel
+    def trocar_equacao(self, pos: int, novo, bloco: bool) -> bool:
+        """Poe a equacao `novo` no lugar da de `pos`, num passo de desfazer. Com as alteracoes
+        controladas ligadas a antiga fica excluida e a nova entra como inserida, como no Word;
+        mudar de linha para bloco (ou o contrario) refaz o paragrafo."""
+        from editdoc.edicao import equacoes as ed_equacoes
+        doc = self.document()
+        antigo = ed_equacoes.equacao_em(doc, pos)
+        if antigo is None:
+            return False
+        era_bloco = ed_equacoes.estado_de(antigo).bloco
+        rastrear = ed_revisoes.controle_ligado(self)
+        c = self._cursor
+        c.beginEditBlock()
+        try:
+            if not rastrear and era_bloco == bloco:
+                final = ed_equacoes.trocar(doc, pos, novo)
+            else:
+                if rastrear:
+                    antes = doc.characterCount()
+                    ed_revisoes.apagar_intervalo(self, doc, pos, pos + 1)
+                    pos_novo = pos if doc.characterCount() < antes else pos + 1
+                else:
+                    r = QTextCursor(doc)
+                    r.setPosition(pos)
+                    r.setPosition(pos + 1, Selecionar)
+                    r.removeSelectedText()
+                    pos_novo = pos
+                c.clearSelection()
+                c.setPosition(pos_novo)
+                final = self._equacao_no_cursor(novo, bloco)
+        finally:
+            c.endEditBlock()
+        if rastrear or era_bloco != bloco:
+            self._depois_da_equacao(final)
+        else:
+            self._depois_de_mudar_objeto(final)
+        return True
+
     # ----- formas e caixas de texto (0.1.45) -----------------------------------
     @_editavel
     def inserir_forma(self, chave: str) -> int | None:
@@ -1227,6 +1402,12 @@ class PainelDocumento(VistaPaginas):
                 self.caixa_selecionada() is not None:
             # Enter com a caixa de texto selecionada: edita o texto dela (0.1.5).
             self.editar_caixa()
+            return
+        if not quebra and self._cursor.hasSelection() and \
+                self._cursor.selectionEnd() - self._cursor.selectionStart() == 1 and \
+                self.equacao_selecionada(True) is not None:
+            # Enter com a equacao selecionada: abre a equacao (0.1.49).
+            self.editar_equacao()
             return
         if not quebra and ed_listas.enter_em_item_vazio(self):
             # Enter num item de lista vazio: sobe um nivel ou sai da lista, como no Word.
@@ -2301,6 +2482,8 @@ class PainelDocumento(VistaPaginas):
                 ev.accept()
                 return
             imagem = None if ev.modifiers() & Shift else self.imagem_em(ev.position())
+            if imagem is None and not ev.modifiers() & Shift:
+                imagem = self.equacao_em(ev.position())  # equacao (0.1.49): clique seleciona
             if imagem is not None:
                 # Clique na imagem seleciona a imagem, como no Word.
                 self._cursor.setPosition(imagem)
@@ -2394,6 +2577,13 @@ class PainelDocumento(VistaPaginas):
                 self._selecionar_objeto(flutuante)
                 if dialogo_caixa.caixa_em(self.document(), flutuante) is not None:
                     self.editar_caixa(flutuante)
+                ev.accept()
+                return
+            equacao = self.equacao_em(ev.position())
+            if equacao is not None:
+                # Duplo clique na equacao (0.1.49): abre para editar (ou ler, se nao se edita).
+                self._selecionar_objeto(equacao)
+                self.editar_equacao(equacao)
                 ev.accept()
                 return
             pos = self.posicao_em(ev.position())
@@ -2519,6 +2709,13 @@ class PainelDocumento(VistaPaginas):
         if caixa is not None:
             menu.addSeparator()
             menu.addAction("Editar texto da caixa", lambda: self.editar_caixa(caixa))
+        equacao = self.equacao_selecionada(True)
+        if equacao is None and ev.reason() != ev.Reason.Keyboard:
+            equacao = self.equacao_em(QPointF(ev.pos()))
+        if equacao is not None:
+            menu.addSeparator()
+            menu.addAction("Editar equação", lambda: (self._selecionar_objeto(equacao),
+                                                      self.editar_equacao(equacao)))
         if self._acoes_forma and self.forma_selecionada() is not None:
             # Forma ou caixa de texto selecionada (0.1.45): formato, texto e ordem.
             menu.addSeparator()

@@ -3626,3 +3626,69 @@ Ordem sugerida para uma versão própria, cada passo com a suíte e o oráculo v
 Antes de qualquer linha: abrir no Word os documentos de prova (um boletim de duas colunas com título em largura
 toda, uma seção contínua de três colunas entre dois textos) para ter o oráculo de posição por coluna, que o
 `lastRenderedPageBreak` não dá.
+
+## Equações: inserir, desenhar e editar (branch `equacoes`, sobre a 0.1.48, sem número de versão ainda)
+
+Pedido: inserir e EDITAR equações (antes `m:oMath`/`m:oMathPara` só se preservavam, como uma etiqueta
+"Equação: …"). O spike mediu o que o Qt faz com um objeto de linha que desce abaixo da linha de base, porque
+disso depende a equação cair no texto. Experimentos com o Qt 6.12 (PySide6), plataformas `offscreen` e
+`windows`, layout num dispositivo de 1440 dpi (a unidade é o twip), scripts no scratchpad, fora do repositório.
+
+### O que o Qt faz com o objeto na linha
+
+Só há dois comportamentos para o `QTextObjectInterface` (`intrinsicSize` + `drawObject`):
+
+- `AlignNormal` (o padrão): subida = a altura inteira, descida 0. O retângulo dado ao `drawObject` tem a base
+  na linha de base do texto.
+- `AlignMiddle`: descida = `max(H/2 - xHeight/4, 0)` e subida = `H - descida`, com `xHeight` o valor INTEIRO
+  de `QFontMetrics` da fonte do formato resolvida contra a padrão do documento, no dispositivo de tela, e `H`
+  em unidades de layout. Medido (descida real de objeto alto): Calibri 11 pt, x = 7, desloca 1,75; Calibri
+  20 pt, x = 13, desloca 3,25; Arial 11 pt, x = 8, desloca 2,0; igual nas plataformas `windows` e `offscreen`.
+  (Uma primeira medição achou `xHeight/2` em ponto flutuante; estava errada, só valia na ordem de grandeza.)
+- O retângulo do `drawObject` inclui a margem do documento (4 px a 96 dpi = 60 unidades de layout).
+- **O Qt pinta o objeto `AlignMiddle` centrado na caixa da linha** (subida + descida + folga entre linhas do
+  texto), não pela linha de base. As duas coisas só coincidem quando o objeto manda na linha: subida maior ou
+  igual a `ascent + leading` da fonte do texto (214 unidades para Calibri 11 pt). Uma fração em 11 pt (H =
+  314) tem subida 159 < 165 e saía 21,5 unidades (1 pt) mais baixa que o texto.
+
+### Decisão
+
+- A equação que desce menos que 0,27 em (`x^2`, `\sqrt{x}`, `a_i`, somatório com índices ao lado na linha)
+  usa `AlignNormal`: a base do objeto fica na linha de base e o pouco que desce se pinta na folga de baixo da
+  linha; a linha cresce só o que a equação sobe. Sempre `AlignMiddle` fazia `x^2` abrir 0,7 em de vazio
+  embaixo e crescer a linha à toa.
+- A que desce mais (fração, matriz, delimitador alto, somatório em bloco) usa `AlignMiddle` com `H = 2 *
+  max(a - meio, d + meio, topo_da_linha - meio)`, onde `topo_da_linha` é `ascent + leading` no dispositivo de
+  1440 dpi. A linha de base da equação cai na do texto com erro 0 nas medições (Calibri 11 pt: fração,
+  fração aninhada, matriz de 2 e de 4 linhas, parênteses crescidos; `teste_equacoes.testar_linha_de_base`
+  confere com tolerância de 0,75 unidade). O preço:
+  a fração na linha deixa a linha com 427 unidades (21 pt) em vez de 320 (16 pt).
+- `PROPS_DE_OPACO` ganhou `TextVerticalAlignment`: sem isso a letra digitada depois da equação herdava o
+  `AlignMiddle` do caractere anterior.
+- O replicador de `LayoutPorTrechos.resizeInlineObject` (motor de trechos, que roda com tabela) usa a mesma
+  fórmula; a suíte roda também com `EDITDOC_TRECHOS=0`.
+
+### Formato e limites
+
+- Texto linear (UnicodeMath e LaTeX simples) como formato de edição; é editável só a equação que ele
+  representa sem perda (`analisar(linear(arvore)) == arvore`). Fora disso: preservada, só de leitura, com o
+  motivo (fração inclinada, sem barra fora do binômio, limite acima, caixa, borda, fantasma, `eqArr`,
+  `groupChr`, `sPre`, propriedade desconhecida).
+- OMML hostil: aninhamento >= 60 recusado como "grande demais", >= 200 como "XML inválido", 200 mil runs
+  recusados em ~100 ms; entidade externa nunca lida; `ler` não levanta nunca.
+- Fora: quebra automática de equação longa (encolhe até 40% e passa da margem), numeração de equação,
+  edição de equação dentro de caixa de texto, cabeçalho e rodapé (só o clique no corpo a seleciona).
+- A linha de base da equação em bloco e em tabela com o motor de trechos foi conferida só pelas contas do
+  replicador, sem o Word ao lado. Nenhuma paginação de documento de teste existente mudou.
+
+### Desempenho (gate da digitação)
+
+Núcleos P (afinidade 0xFFFF), 6 rodadas intercaladas (a base, a 0.1.48 extraída do HEAD, e a branch alternando
+quem vai primeiro), p95 de 80 teclas com a pintura, mediana das rodadas, em ms (base -> branch): simples
+8,17 -> 8,03; capa 9,68 -> 9,32; sumário 11,72 -> 11,25; corpo 7,72 -> 7,76; 2000 revisões com controle ligado
+8,40 -> 8,39. Nenhuma diferença passa de 0,5 ms, para cima ou para baixo (o ruído entre rodadas é de ~1 ms),
+muito longe de 1,5 ms; o maior p95 foi 12,2 ms, abaixo dos 16. Um documento de 260 parágrafos com 20 equações
+na linha: p95 4,4 a 5,6 ms digitando longe e na mesma linha da equação. Uma primeira série de 5 rodadas, antes
+de o `equacao_selecionada` do atualizador olhar `characterAt` antes de ler o formato, deu +0,3 a +0,4 ms no
+corpo, no sumário e nas revisões; o guarda barato zerou a diferença: o documento sem equação não aloca cursor
+nem lê formato por causa da equação ao andar com o cursor.

@@ -107,8 +107,9 @@ CATALOGO: dict[str, tuple] = {
                   f"mas não {_plural(n, 'pode ser editado', 'podem ser editados')} nesta versão.",
         False),
     "EQUACAO": (
-        lambda n: f"{n} {_plural(n, 'equação é preservada', 'equações são preservadas')}, "
-                  f"mas não {_plural(n, 'pode ser editada', 'podem ser editadas')} nesta versão.",
+        lambda n: f"{n} {_plural(n, 'equação no documento', 'equações no documento')}: duplo clique para editar. "
+                  "A que usa uma estrutura que o formato linear não representa é preservada e só "
+                  "se abre para leitura.",
         False),
     "OBJETO_PERDIDO": (
         lambda n: f"{n} {_plural(n, 'caixa de texto, forma ou objeto não pôde ser preservado', 'caixas de texto, formas ou objetos não puderam ser preservados')} "

@@ -42,6 +42,7 @@ from editdoc.modelo.estilos import (CAMPOS_PARAGRAFO, Estilo, Estilos, catalogo_
                                     nivel_de_titulo)
 from editdoc.modelo.numeracao import NIVEIS, Nivel, lista_efetiva, recuos_do_nivel
 from editdoc.modelo.pagina import Pagina
+from editdoc.modelo.texto_plano import run_da_equacao
 
 _PADRAO_PAGINA = Pagina()
 _HEX6 = re.compile(r"[0-9A-Fa-f]{6}")
@@ -451,6 +452,7 @@ class _Escritor:
                 self._marca(saida, r.marca)
                 continue
             self._avisar_extras(r.extras, _EXTRAS_RUN)
+            r = run_da_equacao(r)  # 0.1.49: a equacao sai como texto linear
             if r.objeto is not None:
                 self.coletor.somar("RTF_EXP_OBJETOS")
                 continue

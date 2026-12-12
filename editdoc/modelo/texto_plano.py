@@ -1,8 +1,9 @@
 """Exportar como texto sem formatacao (M7). Sem Qt.
 
 Um paragrafo por linha. Tabela: uma linha por linha da tabela, celulas separadas por
-tabulacao (o que se cola numa planilha). Imagem e objeto opaco nao viram texto. Campo sai com o ultimo
-resultado guardado, como o texto que ele mostra.
+tabulacao (o que se cola numa planilha). Imagem e objeto opaco nao viram texto, salvo a equacao
+(0.1.49), que sai no formato linear. Campo sai com o ultimo resultado guardado, como o texto que
+ele mostra.
 
 Notas (0.1.10): a referencia sai como o numero entre colchetes ("[1]"), e as notas vem no fim,
 numeradas, depois do titulo "Notas de rodapé" (e "Notas de fim").
@@ -37,7 +38,26 @@ def _texto_do_run(r, numeros: dict | None) -> str:
         if m.personalizada:
             return "[" + (texto_do_simbolo(m.simbolo) or "*") + "]"
         return "[" + (numeros or {}).get((m.tipo, m.id), "?") + "]"
-    return "" if r.eh_objeto() else r.texto
+    if r.eh_objeto():
+        return texto_da_equacao(r.objeto)
+    return r.texto
+
+
+def texto_da_equacao(obj) -> str:
+    """O que a equacao diz, em texto (formato linear); "" para os outros objetos (0.1.49)."""
+    if obj is None or getattr(obj, "tipo", None) != "equacao":
+        return ""
+    from editdoc.formato_docx import omml  # tardio: o modelo nao depende do formato
+    return omml.texto_do_objeto(obj)
+
+
+def run_da_equacao(r):
+    """O run da equacao como run de texto no formato linear (0.1.49), para os formatos que nao
+    levam OMML (.rtf, .odt, .html, .md). Qualquer outro run volta como veio."""
+    if r.objeto is None or getattr(r.objeto, "tipo", None) != "equacao":
+        return r
+    from dataclasses import replace
+    return replace(r, objeto=None, texto=texto_da_equacao(r.objeto))
 
 
 def _texto_do_paragrafo(p: Paragrafo, rotulos: dict | None = None,

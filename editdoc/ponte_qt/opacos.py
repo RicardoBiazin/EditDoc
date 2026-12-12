@@ -50,7 +50,9 @@ TIPO_OPACO = QTextFormat.ObjectTypes.UserObject.value + 2
 #: Chave do objeto no registro. Longe das outras propriedades de usuario (+1 a +7).
 PROP_OPACO = QTextFormat.Property.UserProperty.value + 20
 #: Propriedades que nao podem passar para o texto digitado depois do objeto.
-PROPS_DE_OPACO = (QTextFormat.Property.ObjectType, PROP_OPACO, QTextFormat.Property.TextToolTip)
+#: (0.1.49: o alinhamento vertical tambem: a equacao na linha usa AlignMiddle.)
+PROPS_DE_OPACO = (QTextFormat.Property.ObjectType, PROP_OPACO, QTextFormat.Property.TextToolTip,
+                  QTextFormat.Property.TextVerticalAlignment)
 #: Largura padrao do corpo (A4, margens Normal), para documento sem largura.
 _CORPO_PADRAO_TW = 9026
 _ALTURA_MAXIMA_TW = 20000
@@ -94,7 +96,16 @@ def formato_de_opaco(base: QTextCharFormat, obj: ObjetoOpaco) -> QTextCharFormat
     cf.setObjectType(TIPO_OPACO)
     cf.setProperty(PROP_OPACO, registrar(obj))
     rotulo = ROTULOS_OPACOS.get(obj.tipo, "Objeto")
-    cf.setToolTip(f"{rotulo}: preservado, mas não editável nesta versão")
+    if obj.tipo == "equacao":
+        # 0.1.49: a linha de base da equacao cai na do texto (ver ponte_qt/equacoes.py): o que
+        # desce muito (fracao, matriz) e' AlignMiddle; o resto, AlignNormal (sem a propriedade).
+        from editdoc.ponte_qt import equacoes
+        cf.clearProperty(QTextFormat.Property.TextVerticalAlignment)
+        if equacoes.alinha_no_meio(obj, registrar(obj)):
+            cf.setVerticalAlignment(QTextCharFormat.VerticalAlignment.AlignMiddle)
+        cf.setToolTip("Equação: duplo clique ou Enter para editar")
+    else:
+        cf.setToolTip(f"{rotulo}: preservado, mas não editável nesta versão")
     return cf
 
 
@@ -238,6 +249,23 @@ def _fonte(doc: QTextDocument, fmt: QTextFormat) -> QFont:
     return fonte
 
 
+def _fonte_do_texto(doc: QTextDocument, fmt: QTextFormat) -> QFont:
+    """A fonte do texto em volta do objeto, como o Qt a resolve para o AlignMiddle."""
+    return QFont(fmt.toCharFormat().font().resolve(doc.defaultFont()))
+
+
+def _no_meio(fmt: QTextFormat) -> bool:
+    return fmt.toCharFormat().verticalAlignment() == QTextCharFormat.VerticalAlignment.AlignMiddle
+
+
+def _pontos(doc: QTextDocument, fmt: QTextFormat) -> float:
+    fonte = _fonte_do_texto(doc, fmt)
+    pontos = fonte.pointSizeF()
+    if pontos <= 0:
+        pontos = doc.defaultFont().pointSizeF() if doc.defaultFont().pointSizeF() > 0 else 11.0
+    return pontos
+
+
 def _largura_disponivel(doc: QTextDocument) -> float:
     largura = doc.pageSize().width() - float(getattr(doc, "_desvio_tw", 0.0))
     if largura <= 0:
@@ -269,6 +297,13 @@ def tamanho(doc: QTextDocument, fmt: QTextFormat) -> tuple[QSizeF, bool]:
             altura = max(obj.altura_emu / EMU_POR_TWIP, caixa[1] + 2 * _MARGEM_CAIXA_TW * 0.5)
             return QSizeF(max(largura, altura_linha * 2), min(max(altura, altura_linha * 1.3),
                                                               _ALTURA_MAXIMA_TW)), False
+    if obj.tipo == "equacao" and isinstance(chave, str):
+        # 0.1.49: a equacao composta de verdade (a etiqueta so' quando nao da para compor).
+        from editdoc.ponte_qt import equacoes
+        medida = equacoes.tamanho(obj, chave, _fonte_do_texto(doc, fmt), _pontos(doc, fmt),
+                                  disponivel, _no_meio(fmt))
+        if medida is not None:
+            return medida, False
     if obj.flutuante or obj.tipo == "equacao" or not obj.largura_emu or not obj.altura_emu:
         largura = metrica.horizontalAdvance(texto_do_rotulo(obj)) + altura_linha * 1.6
         if obj.previa is not None:
@@ -310,6 +345,8 @@ class ManipuladorDeOpaco(QPyTextObject):
                 return
             if _desenhar_caixa(painter, QRectF(rect), doc, obj, fmt):
                 return
+            if _desenhar_equacao(painter, QRectF(rect), doc, obj, fmt):
+                return
             _tam, etiqueta = tamanho(doc, fmt)
             fonte = _fonte(doc, fmt)
             metrica = QFontMetricsF(fonte)
@@ -348,6 +385,19 @@ class ManipuladorDeOpaco(QPyTextObject):
             painter.restore()
         except Exception:  # noqa: BLE001 - chamado pelo Qt no meio da pintura
             log.exception("pintura do objeto opaco")
+
+
+def _desenhar_equacao(painter, rect: QRectF, doc, obj, fmt) -> bool:
+    """A equacao composta, na cor do texto que o Qt deixou na caneta. False: volta a etiqueta."""
+    chave = fmt.property(PROP_OPACO)
+    if obj is None or obj.tipo != "equacao" or not isinstance(chave, str):
+        return False
+    from editdoc.ponte_qt import equacoes
+    cor = painter.pen().color()
+    if painter.pen().style() == Qt.PenStyle.NoPen:
+        cor = QColor(0, 0, 0)
+    return equacoes.desenhar(painter, rect, obj, chave, _fonte_do_texto(doc, fmt),
+                             _pontos(doc, fmt), cor, _no_meio(fmt))
 
 
 def _desenhar_caixa(painter, rect: QRectF, doc, obj, fmt) -> bool:

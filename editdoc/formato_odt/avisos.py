@@ -80,7 +80,7 @@ CATALOGO: dict[str, tuple] = {
         True),
     # -- ao exportar -------------------------------------------------------------------------
     "ODT_EXP_OBJETOS": (
-        lambda n, d: f"{n} {_p(n, 'objeto (caixa de texto, forma, gráfico, equação ou imagem flutuante) não foi exportado', 'objetos (caixas de texto, formas, gráficos, equações ou imagens flutuantes) não foram exportados')}.",
+        lambda n, d: f"{n} {_p(n, 'objeto (caixa de texto, forma, gráfico ou imagem flutuante) não foi exportado', 'objetos (caixas de texto, formas, gráficos ou imagens flutuantes) não foram exportados')}.",
         True),
     "ODT_EXP_COMENTARIOS": (
         lambda n, d: f"{n} {_p(n, 'comentário não foi exportado', 'comentários não foram exportados')}.",

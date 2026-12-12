@@ -200,6 +200,14 @@ def resumo(item) -> str:
     """Inicio do texto da caixa (ou da equacao), para o marcador da tela."""
     base = _ramo_principal(item)
     if item.tag in ITENS_DE_PARAGRAFO:
+        # 0.1.49: a equacao resume pelo formato linear ("x^2 + y^2"); se nao der, pelos m:t.
+        from editdoc.formato_docx import omml
+        from editdoc.modelo import equacao as mod_equacao
+        arvore, _motivo = omml.ler(item, estrito=False)
+        if arvore is not None:
+            linear = " ".join(mod_equacao.texto_simples(arvore).split())
+            if linear:
+                return linear if len(linear) <= _RESUMO_MAXIMO else linear[:_RESUMO_MAXIMO - 1] + "…"
         blocos = [base]
         marca = "{%s}t" % MATH_NS
     else:

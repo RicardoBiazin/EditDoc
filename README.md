@@ -28,11 +28,26 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
   diferentes) com os campos de número de página e total de páginas, e os estilos do
   arquivo. A gravação é atômica: o arquivo novo é escrito ao lado, relido, conferido e
   só então troca o original.
-- **Caixas de texto, formas, gráficos, SmartArt, objetos OLE, equações e imagens
-  flutuantes** são preservados: eles voltam ao arquivo exatamente como vieram (o XML, as
+- **Caixas de texto, formas, gráficos, SmartArt, objetos OLE e imagens flutuantes**
+  são preservados: eles voltam ao arquivo exatamente como vieram (o XML, as
   imagens, as planilhas dos gráficos e a posição na página). Na tela o objeto na linha do
-  texto aparece como um quadro com o nome ("Gráfico", "Equação: …"); Delete ou Backspace
+  texto aparece como um quadro com o nome ("Gráfico"…); Delete ou Backspace
   apagam o objeto inteiro, e Ctrl+Z o traz de volta.
+- **Equações** (sem número de versão ainda): **Inserir > Equação** (Alt+=) abre uma janela onde a
+  equação se escreve em texto (`a/b`, `\frac{a}{b}`, `x^2`, `x_i`, `\sqrt[3]{x}`,
+  `\sum_{i=1}^{n} i`, `\int_0^1 x dx`, `\left( ... \right)`, `\begin{pmatrix} a & b \\ c & d
+  \end{pmatrix}`, `\sin x`, `\hat{x}`, `\overline{AB}`, letras gregas como `\alpha`), com abas
+  de estruturas, letras gregas e símbolos e uma prévia desenhada ao vivo. O arquivo recebe o OMML
+  do Word (`m:f`, `m:rad`, `m:sSup`, `m:sSub`, `m:sSubSup`, `m:nary`, `m:d`, `m:m`, `m:func`,
+  `m:limLow`, `m:acc`, `m:bar`), então o Word abre e edita. Na tela, no PDF e na impressão a equação
+  é desenhada com a Cambria Math (ou a primeira fonte de matemática que existir), na linha do
+  texto ou em bloco (sozinha no parágrafo, centralizada). **Duplo clique, Enter ou o menu de
+  contexto** (Editar equação) abrem a equação para editar, num passo de desfazer. A equação que
+  o formato de texto não representa (caixa de borda, fantasma, matriz de equações, sPre, limite
+  acima, fração inclinada etc.) é preservada exatamente como veio e abre só para leitura, com o
+  motivo. Equação e alterações controladas, documento protegido, texto alternativo, Comparar e
+  exportação (a equação sai como o texto linear em .txt, .html, .md, .rtf e .odt) funcionam como
+  o resto do texto.
 - **Objetos flutuantes na posição da página** (desde a 0.1.7): a imagem, a caixa de texto,
   a forma e o grupo que o Word posiciona na página (capa, faixa colorida do cabeçalho,
   marca-d'água, logotipo) aparecem onde o Word os põe, na tela, no PDF e na impressão: a
@@ -385,7 +400,7 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 
 ## Instalação
 
-1. Baixe `EditDoc-0.1.40-win64.zip` da página
+1. Baixe `EditDoc-0.1.49-win64.zip` da página
    [Releases](https://github.com/RicardoBiazin/EditDoc/releases) do projeto.
 2. Extraia o ZIP onde quiser (por exemplo em `C:\Programas`). Ele traz a pasta
    `EditDoc\`.
@@ -464,7 +479,7 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   que o arquivo tem e o EditDoc não edita, mas não perde ao salvar, não gera faixa (desde a
   0.1.19): fica na lista de **Arquivo > Objetos preservados**, que também abre pelo botão Detalhes
   da faixa. **Não** se perdem: caixas de texto, formas,
-  gráficos, SmartArt, objetos OLE, equações e imagens flutuantes ou em formato que a tela
+  gráficos, SmartArt, objetos OLE, equações (editáveis quando o texto linear as representa) e imagens flutuantes ou em formato que a tela
   não mostra (desde a 0.1.2); hiperlinks, marcadores, campos de qualquer tipo (sumário,
   referências, data...) e as partes do arquivo que o EditDoc não edita (desde a 0.1.3);
   a numeração de listas inteira, com os níveis, os formatos, os símbolos e a lista ligada
@@ -611,9 +626,19 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
 - Objetos preservados: copiar e colar dentro do EditDoc leva o texto em volta, mas não o
   objeto (a barra de status avisa); uma nota de rodapé ou um comentário **dentro** de uma
   caixa de texto perdem a referência ao salvar (com aviso), porque o EditDoc não os lê dali. A lista numerada dentro da caixa volta (desde a 0.1.4).
+- Equações (sem número de versão ainda): o texto linear (parecido com LaTeX simples e com o
+  UnicodeMath) é o formato de edição; só se edita a equação que ele representa sem perda (o
+  programa confere reescrevendo e relendo), e a outra fica preservada e só de leitura. A
+  equação mais larga que a linha encolhe até 40% e depois passa da margem; não há quebra
+  automática de equação longa. A equação em bloco ignora recuos do parágrafo e a largura da
+  célula. Na linha, uma fração ou matriz deixa a linha mais alta que o texto (folga de
+  cerca de 1 pt acima e abaixo, para a linha de base bater). O clique na equação de
+  cabeçalho ou rodapé não a seleciona (só a do corpo); a de dentro de caixa de texto também
+  não se edita. O desenho é do EditDoc, não do Word: o espaçamento e as proporções se parecem
+  com os do Word, sem ser idênticos. A equação em alteração controlada vira exclusão mais
+  inserção ao editar (como o texto).
 - Fora desta versão: revisão com controle de alterações,
-  editar equações (elas são
-  preservadas, não editadas; as formas se inserem e formatam desde a 0.1.45; o texto das caixas de texto se edita desde a 0.1.5), seção contínua com colunas na tela (preservada no arquivo), `.doc`
+  as formas se inserem e formatam desde a 0.1.45; o texto das caixas de texto se edita desde a 0.1.5, seção contínua com colunas na tela (preservada no arquivo), `.doc`
   e macros (nunca).
 - Ortografia: são verificados o corpo, o cabeçalho, o rodapé, as notas e o texto de uma caixa de
   texto aberta para edição; o texto de caixa que não está aberta e a caixa só de leitura não são
@@ -637,7 +662,7 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
 - Formas (0.1.45): o EditDoc não grava nem atualiza o Fallback de VML (o do Word só ganha `z-index`);
   grupo, tela de desenho e forma só em VML ficam preservados, sem formatação; a chave é só traço; as
   pontas de seta valem só para linhas; forma girada reserva o espaço do texto pelo retângulo que a
-  contém; sem WordArt, SmartArt, gráficos nem equações.
+  contém; sem WordArt, SmartArt nem gráficos.
 - Pincel e colar (0.1.44): o pincel copia o primeiro caractere da seleção e, com seleção parcial, só a
   formatação de caractere; não leva sombreamento de célula nem formato de tabela. Nenhum modo de colar
   traz cor, fonte ou tamanho de CSS de fora; imagem da web não é colada. Exportar HTML e Markdown não
@@ -670,7 +695,8 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   do modelo não vão para os documentos mesclados. Número de planilha sai como guardado, sem moeda
   nem porcentagem. "Visualizar resultados" é uma janela de texto sem formatação.
 - OpenDocument (0.1.42): exportar não leva comentários, alterações controladas (saem como aceitas),
-  caixas de texto, formas, gráficos, equações, imagens flutuantes, campos além do número de página,
+  caixas de texto, formas, gráficos, imagens flutuantes, campos além do número de página (a equação
+  sai como texto linear),
   seções e colunas (cada caso vira aviso depois de gravar). Abrir não converte caixas, formas, objetos
   incorporados, imagens vinculadas, comentários, índices e campos como no original (comentários e
   formas somem, índices e campos viram texto fixo); alterações controladas são aceitas; modelo `.ott`,
@@ -756,7 +782,7 @@ build.bat
 O `build.bat` roda os testes, empacota com PyInstaller, confere que o `.exe` passa na
 autoverificação (`EditDoc.exe --autoverificacao`: módulos, `.docx`, PDF, impressão e
 recuperação automática numa pasta temporária), confere que ele abre a janela e gera
-`dist\EditDoc-0.1.40-win64.zip`. Se qualquer etapa falhar, nada é entregue.
+`dist\EditDoc-0.1.49-win64.zip`. Se qualquer etapa falhar, nada é entregue.
 
 O plano e as decisões estão em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), as medições em
 [docs/SPIKES.md](docs/SPIKES.md), e o guia para quem quer contribuir em

@@ -17,7 +17,7 @@ def _p(n: int, singular: str, plural: str) -> str:
 CATALOGO: dict[str, object] = {
     # -- os dois formatos --------------------------------------------------------------------
     "WEB_OBJETOS": lambda n, d: (
-        f"{n} {_p(n, 'objeto (caixa de texto, forma, gráfico, equação ou imagem flutuante) não foi exportado', 'objetos (caixas de texto, formas, gráficos, equações ou imagens flutuantes) não foram exportados')}."),
+        f"{n} {_p(n, 'objeto (caixa de texto, forma, gráfico ou imagem flutuante) não foi exportado', 'objetos (caixas de texto, formas, gráficos ou imagens flutuantes) não foram exportados')}."),
     "WEB_COMENTARIOS": lambda n, d: (
         f"{n} {_p(n, 'comentário não foi exportado', 'comentários não foram exportados')}."),
     "WEB_REVISOES": lambda n, d: (

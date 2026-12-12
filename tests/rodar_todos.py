@@ -158,6 +158,8 @@ SUITES = [
      "0.1.5: rPr/pPr sem perda (c14n), controles de conteudo, aparencia na tela, colar e Enter"),
     ("teste_formas.py",
      "0.1.45: Inserir formas e caixa de texto, Formatar forma, texto na forma, ordem, c14n, desfazer, PDF"),
+    ("teste_equacoes.py",
+     "equacoes: texto linear <-> OMML <-> pintura, linha de base, inserir e editar, c14n, revisoes, protecao, exportar"),
     ("teste_caixas_texto.py",
      "0.1.5: texto da caixa editavel no Choice e no Fallback, forma intacta, desfazer, so' leitura"),
     ("teste_imagens_vetoriais.py",
@@ -236,7 +238,7 @@ SEGUNDA_PASSADA_SEM_TRECHOS = ("teste_tabelas.py", "teste_paginacao_word.py", "t
                                "teste_tabela_layout.py", "teste_mala_direta.py", "teste_comparar.py",
                                "teste_temas.py", "teste_cor_pagina.py",
                                "teste_classificar.py", "teste_formulas_tabela.py",
-                               "teste_converter_tabela.py")
+                               "teste_converter_tabela.py", "teste_equacoes.py")
 
 
 def main() -> int:

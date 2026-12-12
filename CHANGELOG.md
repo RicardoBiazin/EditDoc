@@ -1,3 +1,33 @@
+## 0.1.49 - 2026-12-12
+
+Inserir e editar equações. Antes, `m:oMath` e `m:oMathPara` só eram preservados e apareciam como uma etiqueta "Equação: …".
+
+- **Inserir > Equação** (Alt+=): janela com a equação em texto (UnicodeMath e LaTeX simples: `a/b`, `\frac{a}{b}`,
+  `x^2`, `x_i`, `\sqrt[3]{x}`, `\sum_{i=1}^{n}`, `\int`, `\left( … \right)`, `\begin{pmatrix} … \end{pmatrix}`,
+  `\sin x`, `\hat{x}`, `\overline{AB}`, letras gregas), abas de estruturas, letras gregas e símbolos, prévia
+  desenhada ao vivo e erro em frase ("falta fechar a chave…"). O arquivo recebe OMML válido do Word (`m:f`, `m:rad`,
+  `m:sSup`, `m:sSub`, `m:sSubSup`, `m:nary`, `m:d`, `m:m`, `m:func`, `m:limLow`, `m:acc`, `m:bar`), com o `m`
+  declarado na raiz como o Word faz. Na linha do texto ou em bloco (`m:oMathPara`, sozinha no parágrafo).
+- **Desenho** na tela, no PDF e na impressão, com `QPainter`/`QPainterPath` (vetorial): Cambria Math, com
+  STIX Two Math, Segoe UI Symbol e Times New Roman de reserva; itálico matemático, espaçamento por classe,
+  frações, raízes, índices, operadores grandes com limites, delimitadores que crescem, matrizes, acentos e
+  barras. A equação mais larga que a linha encolhe até 40%. A altura da equação conta na linha como no Word
+  (a linha de base cai na do texto; `x^2` não abre a linha, a fração sim).
+- **Editar**: duplo clique, Enter com a equação selecionada, menu de contexto ou o botão Editar. Um passo de
+  desfazer. A equação que o texto linear não representa sem perda (fração inclinada, caixa, borda, fantasma,
+  `eqArr`, limite acima, `sPre`…) segue preservada, intacta no arquivo, e abre só para leitura, com o motivo.
+  Com o controle de alterações ligado, inserir é inserção e editar é exclusão mais inserção.
+- **Integração**: comandos nascem travados em documento protegido; Comparar mantém a equação fora das
+  alterações, com aviso; `.txt`, `.html`, `.md`, `.rtf` e `.odt` levam a equação como texto linear (sem o aviso
+  de objeto perdido); o resumo da equação (lista de objetos preservados) vira o texto linear. O aviso EQUACAO
+  agora diz que o duplo clique edita.
+- Correção: a equação dentro de `w:ins`/`w:del` voltava do arquivo sem a marca de revisão (o escritor a gravava
+  certo e o leitor a perdia).
+- Só se regrava o XML da equação editada; o resto volta igual (c14n) e a ida e volta abrir-salvar-abrir-salvar
+  segue igual.
+- Provas: `teste_equacoes` (texto linear, OMML, editável, pintura, linha de base, arquivo, conversores, painel,
+  revisões, proteção, janela, Comparar, OMML hostil).
+
 ## 0.1.48 - 2026-12-11
 
 AutoCorreção, Partes Rápidas, Classificar e fórmulas de tabela, citações e bibliografia, e a aba Design.

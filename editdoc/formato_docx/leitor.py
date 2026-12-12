@@ -1031,6 +1031,9 @@ def _runs_em(elemento, ctx: _Contexto, saida: list[Run]) -> None:
             # namespace a descartava sem aviso; desde a 0.1.2 ela e' preservada.
             run = _opaco(f, None, ctx)
             if run is not None:
+                # A equacao no w:ins/w:del leva a revisao (o escritor a poe de volta la').
+                run.insercao = ctx.rev_insercao
+                run.exclusao = ctx.rev_exclusao
                 saida.append(run)
             continue
         if ns != W:
