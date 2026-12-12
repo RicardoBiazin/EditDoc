@@ -158,6 +158,8 @@ SUITES = [
      "0.1.5: rPr/pPr sem perda (c14n), controles de conteudo, aparencia na tela, colar e Enter"),
     ("teste_formas.py",
      "0.1.45: Inserir formas e caixa de texto, Formatar forma, texto na forma, ordem, c14n, desfazer, PDF"),
+    ("teste_formas_galeria.py",
+     "Formas 2: galeria de geometrias (136), ajustes hostis, ponta do balao, buracos, tons do cubo, forma desconhecida"),
     ("teste_caixas_texto.py",
      "0.1.5: texto da caixa editavel no Choice e no Fallback, forma intacta, desfazer, so' leitura"),
     ("teste_imagens_vetoriais.py",

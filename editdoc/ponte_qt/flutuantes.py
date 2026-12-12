@@ -51,6 +51,7 @@ from PySide6.QtGui import (QAbstractTextDocumentLayout, QBrush, QColor, QFont, Q
 from editdoc import log_interno
 from editdoc.formato_docx import flutuantes as fx
 from editdoc.modelo import flutuantes as mf
+from editdoc.modelo import geometrias
 from editdoc.modelo import imagem as mod_imagem
 from editdoc.modelo.documento import ROTULOS_OPACOS, ObjetoOpaco
 from editdoc.modelo.folhas import MapaFolhas
@@ -995,93 +996,56 @@ def _imagem(obj: ObjetoOpaco, chave: str, rid: str | None, w_tw: float, h_tw: fl
     return _IMAGENS[item]
 
 
-def _caminho(fig: fx.Figura, r: QRectF) -> QPainterPath:
-    g = fig.geometria
-    p = QPainterPath()
-    x, y, w, h = r.x(), r.y(), r.width(), r.height()
-    menor = min(w, h)
-
-    def poligono(pontos):
-        p.addPolygon(QPolygonF([QPointF(x + a * w, y + b * h) for a, b in pontos]))
-        p.closeSubpath()
-
-    if g == "ellipse":
-        p.addEllipse(r)
-    elif g in ("roundRect", "flowChartAlternateProcess", "round2SameRect", "round1Rect"):
-        raio = menor * fig.ajustes.get("adj", 16667) / 100000.0
-        p.addRoundedRect(r, raio, raio)
-    elif g == "flowChartTerminator":
-        p.addRoundedRect(r, menor / 2, menor / 2)
-    elif g in ("triangle",):
-        adj = fig.ajustes.get("adj", 50000) / 100000.0
-        poligono([(adj, 0), (1, 1), (0, 1)])
-    elif g == "rtTriangle":
-        poligono([(0, 0), (1, 1), (0, 1)])
-    elif g in ("diamond", "flowChartDecision"):
-        poligono([(0.5, 0), (1, 0.5), (0.5, 1), (0, 0.5)])
-    elif g == "parallelogram":
-        poligono([(0.25, 0), (1, 0), (0.75, 1), (0, 1)])
-    elif g == "trapezoid":
-        poligono([(0.25, 0), (0.75, 0), (1, 1), (0, 1)])
-    elif g == "pentagon":
-        poligono([(0.5, 0), (1, 0.38), (0.81, 1), (0.19, 1), (0, 0.38)])
-    elif g == "hexagon":
-        poligono([(0.25, 0), (0.75, 0), (1, 0.5), (0.75, 1), (0.25, 1), (0, 0.5)])
-    elif g == "octagon":
-        poligono([(0.29, 0), (0.71, 0), (1, 0.29), (1, 0.71), (0.71, 1), (0.29, 1), (0, 0.71),
-                  (0, 0.29)])
-    elif g == "rightArrow":
-        poligono([(0, 0.25), (0.6, 0.25), (0.6, 0), (1, 0.5), (0.6, 1), (0.6, 0.75), (0, 0.75)])
-    elif g == "leftArrow":
-        poligono([(1, 0.25), (0.4, 0.25), (0.4, 0), (0, 0.5), (0.4, 1), (0.4, 0.75), (1, 0.75)])
-    elif g == "upArrow":
-        poligono([(0.25, 1), (0.25, 0.4), (0, 0.4), (0.5, 0), (1, 0.4), (0.75, 0.4), (0.75, 1)])
-    elif g == "downArrow":
-        poligono([(0.25, 0), (0.25, 0.6), (0, 0.6), (0.5, 1), (1, 0.6), (0.75, 0.6), (0.75, 0)])
-    elif g == "leftRightArrow":
-        poligono([(0, 0.5), (0.2, 0), (0.2, 0.25), (0.8, 0.25), (0.8, 0), (1, 0.5), (0.8, 1),
-                  (0.8, 0.75), (0.2, 0.75), (0.2, 1)])
-    elif g == "chevron":
-        poligono([(0, 0), (0.75, 0), (1, 0.5), (0.75, 1), (0, 1), (0.25, 0.5)])
-    elif g == "homePlate":
-        poligono([(0, 0), (0.75, 0), (1, 0.5), (0.75, 1), (0, 1)])
-    elif g == "plus":
-        poligono([(0.25, 0), (0.75, 0), (0.75, 0.25), (1, 0.25), (1, 0.75), (0.75, 0.75),
-                  (0.75, 1), (0.25, 1), (0.25, 0.75), (0, 0.75), (0, 0.25), (0.25, 0.25)])
-    elif g == "snip1Rect":
-        poligono([(0, 0), (0.83, 0), (1, 0.17), (1, 1), (0, 1)])
-    elif g == "star5":
-        # A estrela do Office (0.1.45): os cinco bicos tocam o retangulo (hf = 105146 e
-        # vf = 110557 da definicao), o raio de dentro e' 0,382 do de fora (adj = 19098).
-        rx, ry = 0.5 * 1.05146, 0.5 * 1.10557
-        cy = 0.5 * 1.10557
-        interno = fig.ajustes.get("adj", 19098) / 50000.0
-        pontos = []
-        for k in range(10):
-            ang = math.radians(-90 + 36 * k)
-            f = 1.0 if k % 2 == 0 else interno
-            pontos.append((0.5 + rx * f * math.cos(ang), cy + ry * f * math.sin(ang)))
-        poligono(pontos)
-    elif g in ("leftBrace", "rightBrace"):
-        # Chave (0.1.45): so' o tracado (a chave e' uma linha), com a ponta para o lado certo.
-        raio = min(w / 2.0, h / 4.0)
-        meio_x = x + w / 2.0
-        extremo = x + w if g == "leftBrace" else x
-        ponta = x if g == "leftBrace" else x + w
-        p.moveTo(extremo, y)
-        p.quadTo(meio_x, y, meio_x, y + raio)
-        p.lineTo(meio_x, y + h / 2.0 - raio)
-        p.quadTo(meio_x, y + h / 2.0, ponta, y + h / 2.0)
-        p.quadTo(meio_x, y + h / 2.0, meio_x, y + h / 2.0 + raio)
-        p.lineTo(meio_x, y + h - raio)
-        p.quadTo(meio_x, y + h, extremo, y + h)
-    else:
+def _caminhos(fig: fx.Figura, r: QRectF) -> list:
+    """[(QPainterPath, modo de preenchimento, contorno)] da geometria da forma em `r` (Formas 2):
+    os caminhos de `modelo/geometrias` (a mesma lista do Office); geometria que o EditDoc nao
+    conhece (ou `custGeom`) vira o retangulo."""
+    cs = geometrias.caminhos(fig.geometria, r.width(), r.height(), fig.ajustes)
+    if cs is None:
+        p = QPainterPath()
         p.addRect(r)
-    return p
+        return [(p, "norm", True)]
+    saida = []
+    x0, y0 = r.x(), r.y()
+    for c in cs:
+        p = QPainterPath()
+        for cmd in c.comandos:
+            op = cmd[0]
+            if op == "M":
+                p.moveTo(x0 + cmd[1], y0 + cmd[2])
+            elif op == "L":
+                p.lineTo(x0 + cmd[1], y0 + cmd[2])
+            elif op == "C":
+                p.cubicTo(x0 + cmd[1], y0 + cmd[2], x0 + cmd[3], y0 + cmd[4], x0 + cmd[5],
+                          y0 + cmd[6])
+            else:
+                p.closeSubpath()
+        saida.append((p, c.preenche, c.traca))
+    return saida
+
+
+def _tom(cor: QColor, modo: str) -> QColor:
+    """O tom do preenchimento de um caminho do Office (lata, cubo, bisel: mais claro ou escuro)."""
+    if modo == "darken":
+        return cor.darker(167)
+    if modo == "darkenLess":
+        return cor.darker(125)
+    if modo == "lighten":
+        return cor.lighter(170)
+    if modo == "lightenLess":
+        return cor.lighter(130)
+    return cor
 
 
 def _eh_linha(fig: fx.Figura) -> bool:
-    return fig.geometria in ("line", "straightConnector1", "bentConnector3", "curvedConnector3")
+    """Linha reta (o conector de dois pontos)."""
+    return fig.geometria in ("line", "straightConnector1")
+
+
+def _eh_conector_aberto(fig: fx.Figura) -> bool:
+    """Conector em cotovelo ou curvo: so' o traco (e as pontas), nunca preenchido."""
+    return fig.geometria in ("bentConnector2", "bentConnector3", "curvedConnector2",
+                             "curvedConnector3")
 
 
 def _ponta(painter, tipo: str, ponto: QPointF, direcao: QPointF, largura_tw: float,
@@ -1143,6 +1107,25 @@ def _pintar_linha(painter, fig: fx.Figura, r: QRectF, caneta: QPen, tema) -> Non
         _ponta(painter, fig.seta_fim, r.bottomRight(), QPointF(ux, uy), caneta.widthF(), cor)
     if fig.seta_ini:
         _ponta(painter, fig.seta_ini, r.topLeft(), QPointF(-ux, -uy), caneta.widthF(), cor)
+
+
+def _pintar_conector(painter, fig: fx.Figura, r: QRectF, caneta: QPen) -> None:
+    """Conector em cotovelo ou curvo: o traco do caminho e as pontas nas duas extremidades, na
+    direcao em que o traco chega a elas."""
+    painter.setPen(caneta)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    for caminho, _modo, _traca in _caminhos(fig, r):
+        painter.drawPath(caminho)
+        for tipo, t, sentido in ((fig.seta_fim, 1.0, 1.0), (fig.seta_ini, 0.0, -1.0)):
+            if not tipo:
+                continue
+            ponto = caminho.pointAtPercent(t)
+            vizinho = caminho.pointAtPercent(t - sentido * 0.02)
+            dx, dy = ponto.x() - vizinho.x(), ponto.y() - vizinho.y()
+            n = math.hypot(dx, dy)
+            if n > 0.0:
+                _ponta(painter, tipo, ponto, QPointF(dx / n, dy / n), caneta.widthF(),
+                       caneta.color())
 
 
 def _caneta(fig: fx.Figura, tema, escala: float) -> QPen | None:
@@ -1302,12 +1285,20 @@ def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) ->
         if _eh_linha(fig):
             if caneta is not None:
                 _pintar_linha(painter, fig, r, caneta, tema)
+        elif _eh_conector_aberto(fig):
+            if caneta is not None:
+                _pintar_conector(painter, fig, r, caneta)
         else:
             preench = _qcor(fig.preenchimento, tema)
-            painter.setBrush(QBrush(preench) if preench is not None else Qt.BrushStyle.NoBrush)
-            painter.setPen(caneta if caneta is not None else Qt.PenStyle.NoPen)
-            if preench is not None or caneta is not None:
-                painter.drawPath(_caminho(fig, r))
+            for caminho, modo, traca in _caminhos(fig, r):
+                if preench is not None and modo is not None:
+                    painter.setBrush(QBrush(_tom(preench, modo)))
+                else:
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(caneta if traca and caneta is not None else Qt.PenStyle.NoPen)
+                if painter.brush().style() != Qt.BrushStyle.NoBrush or \
+                        (traca and caneta is not None):
+                    painter.drawPath(caminho)
         if fig.texto:
             _pintar_texto(painter, doc, obj, chave, fig, r, tema)
     elif fig.tipo == "wordart":
@@ -1353,15 +1344,20 @@ LIMITE_PINTADOS_BYTES = 48 * 1024 * 1024
 MAIOR_PINTADO_BYTES = 16 * 1024 * 1024
 
 
-def _folga_de_pintura(posto: mf.Posto) -> float:
-    """Quanto a tinta do objeto pode passar do retangulo (twips): contorno, e o giro."""
+def _folga_de_pintura(posto: mf.Posto) -> tuple:
+    """Quanto a tinta do objeto pode passar do retangulo (twips), por lado (esquerda, cima, direita,
+    baixo): contorno, o giro e, nos baloes e conectores, a ponta que sai da caixa (Formas 2)."""
     _x, _y, w, h = posto.rect
     fl = posto.extra.get("fl")
     fig = fl.figura if fl is not None else None
     folga = 60.0
     if fig is not None and fig.rot:
         folga += (math.hypot(w, h) - min(w, h)) / 2.0
-    return folga
+    lados = [folga, folga, folga, folga]
+    if fig is not None and fig.tipo == "forma" and fig.geometria in geometrias.PASSAM_DA_CAIXA:
+        for i, e in enumerate(geometrias.excesso(fig.geometria, w, h, fig.ajustes)):
+            lados[i] += e
+    return tuple(lados)
 
 
 def _pintar_na_tela(painter, doc: QTextDocument, posto: mf.Posto) -> bool:
@@ -1378,8 +1374,8 @@ def _pintar_na_tela(painter, doc: QTextDocument, posto: mf.Posto) -> bool:
         return False
     dpr = painter.device().devicePixelRatioF() or 1.0
     x, y, w, h = posto.rect
-    folga = _folga_de_pintura(posto)
-    area = QRectF(x - folga, y - folga, w + 2 * folga, h + 2 * folga)
+    fl_, ft_, fr_, fb_ = _folga_de_pintura(posto)
+    area = QRectF(x - fl_, y - ft_, w + fl_ + fr_, h + ft_ + fb_)
     tela = t.mapRect(area)
     x0, y0 = math.floor(tela.x() * dpr), math.floor(tela.y() * dpr)
     pw, ph = math.ceil(tela.right() * dpr) - x0, math.ceil(tela.bottom() * dpr) - y0
@@ -1432,7 +1428,13 @@ def desenhar_pagina(painter, doc: QTextDocument, indice: int, atras: bool,
             continue
         if recorte is not None:
             x, y, w, h = posto.rect
-            if not QRectF(x - 200, y - 200, w + 400, h + 400).intersects(recorte):
+            fl = posto.extra.get("fl")
+            ex = (0.0, 0.0, 0.0, 0.0)
+            if fl is not None and fl.figura.tipo == "forma" and \
+                    fl.figura.geometria in geometrias.PASSAM_DA_CAIXA:
+                ex = geometrias.excesso(fl.figura.geometria, w, h, fl.figura.ajustes)
+            if not QRectF(x - 200 - ex[0], y - 200 - ex[1], w + 400 + ex[0] + ex[2],
+                          h + 400 + ex[1] + ex[3]).intersects(recorte):
                 continue
         if tela and _pintar_na_tela(painter, doc, posto):
             continue

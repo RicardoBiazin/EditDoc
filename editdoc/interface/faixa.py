@@ -219,6 +219,34 @@ def _menu(texto: str, acoes: list[QAction]) -> QToolButton:
     return botao
 
 
+def _menu_formas(comandos: Comandos, extras: list[QAction] | None = None) -> QToolButton:
+    """Botao "Formas" (Formas 2): um submenu por grupo da galeria (`fx_formas.CATEGORIAS`) e, no
+    fim, o que for pedido em `extras`."""
+    c = comandos
+    botao = QToolButton()
+    _sem_indicador(botao)
+    botao.setText("Formas ▾")
+    botao.setAccessibleName("Formas")
+    grupos = [rotulo for _chave, rotulo in fx_formas.CATEGORIAS]
+    botao.setAccessibleDescription("Abre um menu com os grupos: " + ", ".join(grupos))
+    botao.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+    botao.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+    botao.setAutoRaise(True)
+    botao.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+    menu = QMenu(botao)
+    for chave, rotulo in fx_formas.CATEGORIAS:
+        sub = menu.addMenu(rotulo)
+        for t in fx_formas.FORMAS_DO_MENU:
+            if t.categoria == chave:
+                sub.addAction(c.acao(f"forma_{t.chave}"))
+    if extras:
+        menu.addSeparator()
+        for acao in extras:
+            menu.addAction(acao)
+    botao.setMenu(menu)
+    return botao
+
+
 def _menu_numero_de_pagina(comandos: Comandos) -> QToolButton:
     """Botao "Número de Página" com os submenus de posicao, campo no cursor e formato."""
     c = comandos
@@ -675,16 +703,14 @@ class Faixa(QFrame):
                 "inserir_data_hora", "inserir_campo", "inserir_simbolo", "partes_salvar",
                 "partes_expandir")]))
         # Formas e caixas de texto (0.1.45).
-        ids_formas = [f"forma_{t.chave}" for t in fx_formas.FORMAS_DO_MENU]
         formas = GrupoFaixa(
             "Formas", _duas_linhas(
-                [_menu("Formas", [c.acao(i) for i in ids_formas]),
-                 _botao(c, "inserir_caixa_texto")],
+                [_menu_formas(c), _botao(c, "inserir_caixa_texto")],
                 [_botao(c, "formatar_forma"),
                  _menu("Ordem", [c.acao("forma_para_frente"), c.acao("forma_para_tras")])]),
-            _menu("Formas", [c.acao(i) for i in ("inserir_caixa_texto", *ids_formas,
-                                                  "formatar_forma", "editar_texto_forma",
-                                                  "forma_para_frente", "forma_para_tras")]))
+            _menu_formas(c, [c.acao(i) for i in ("inserir_caixa_texto", "formatar_forma",
+                                                  "editar_texto_forma", "forma_para_frente",
+                                                  "forma_para_tras")]))
         linha = LinhaDeGrupos([paginas, tabela, ilustracoes, formas, links, cabecalho, texto],
                               [formas, texto, ilustracoes, links, tabela, paginas, cabecalho])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)
