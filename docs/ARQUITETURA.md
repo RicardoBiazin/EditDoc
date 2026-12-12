@@ -417,8 +417,8 @@ vinculada) e equação.
 - Qt (`ponte_qt/opacos.py`): caractere de objeto com `TIPO_OPACO` (UserObject + 2) e a
   chave do registro em `PROP_OPACO`; o objeto fica no registro, como os bytes da imagem,
   para o desfazer achar de novo. O manipulador (`QPyTextObject`, registrado em todo
-  `DocumentoQt`) pinta um quadro do tamanho do objeto na linha, ou uma etiqueta na equação,
-  com o rótulo e o começo do texto. Desde a 0.1.7 o flutuante é pintado na posição da
+  `DocumentoQt`) pinta um quadro do tamanho do objeto na linha (a equação legível é desenhada
+  de verdade, ver "Equações"), com o rótulo e o começo do texto. Desde a 0.1.7 o flutuante é pintado na posição da
   página (ver "Objetos flutuantes"). O HTML que o Qt
   gera não leva o objeto: copiar e colar omite o objeto, e uma marca na área de
   transferência faz o colar avisar na barra de status.
@@ -1218,6 +1218,34 @@ notas usa a coluna mais estreita; seção contínua com colunas no meio da folha
 continua estreito mesmo que, largo, coubesse na coluna; isso só custa linhas mais curtas, nunca texto
 fora do vão. Medidas e a tabela de verificações: docs/SPIKES.md, "0.1.40".
 
+## Equações (sem número de versão ainda)
+
+Antes, `m:oMath` e `m:oMathPara` eram só preservados e apareciam como uma etiqueta "Equação: …". Agora
+se inserem, se desenham e se editam.
+
+- **Modelo** (`modelo/equacao.py`, sem Qt nem XML): árvore imutável (`Txt`, `Frac`, `Rad`, `Sup`, `Sub`,
+  `SubSup`, `Nary`, `Delim`, `Mat`, `Func`, `Limite`, `Acc`, `Barra`, `Equacao`) e o **texto linear**
+  (`analisar`/`linear`: UnicodeMath e LaTeX simples). `analisar` recusa com frase em português
+  (`ErroLinear`). Limites: profundidade 40, 4000 nós, 8000 caracteres, 4000 símbolos.
+- **OMML** (`formato_docx/omml.py`): `ler(xml, estrito)` devolve `(árvore, motivo)` e nunca levanta
+  (respeita os limites da 0.1.39); `gerar` escreve o OMML como o Word (`m:ctrlPr` com Cambria Math). O XML
+  original só se reescreve quando o usuário edita a equação.
+- **Editável** quando a leitura estrita dá a árvore e `analisar(linear(árvore)) == árvore`; senão a equação
+  fica preservada e só se abre para leitura, com o motivo (`edicao/equacoes.estado_de`).
+- **Desenho** (`ponte_qt/equacoes.py`): árvore de caixas (largura, altura acima e abaixo da linha de base)
+  como no TeX, desenhada com `QPainterPath`/texto, igual na tela, no PDF e na impressão. Fonte: Cambria Math,
+  depois STIX Two Math, Segoe UI Symbol, Times New Roman. Letras em itálico matemático (blocos U+1D4xx),
+  espaçamento por classe (operador, relação, pontuação). Mais larga que a linha: encolhe até 40%.
+- **Na linha do Qt**: `AlignNormal` quando a equação pouco desce, `AlignMiddle` (com a altura mandando na
+  linha) quando desce; a conta e as medições estão em `docs/SPIKES.md` ("Equações") e em `CLAUDE.md`.
+- **Edição** (`interface/dialogo_equacao.py`, `PainelDocumento.inserir_equacao`/`editar_equacao`/
+  `trocar_equacao`): janela com o texto linear, abas (estruturas, gregas, símbolos), prévia e erro em
+  frase; duplo clique, Enter ou menu de contexto editam. Um passo de desfazer. Com o controle de alterações
+  ligado, a troca é exclusão mais inserção. Em bloco (`oMathPara`), a equação fica sozinha no parágrafo.
+- **Integração**: comandos `inserir_equacao` (Alt+=) e `editar_equacao` nascem travados em documento
+  protegido (não estão em `protecao.LEITURA`); Comparar mantém a equação fora das alterações, com aviso;
+  `.txt`, `.html`, `.md`, `.rtf` e `.odt` levam o texto linear (`texto_plano.run_da_equacao`).
+
 ## Política de perda
 
 Cada recurso do `.docx` é exato, aproximado, preservado sem edição (objeto opaco, desde a
@@ -1292,8 +1320,8 @@ modo contínuo, com paginação só na impressão.
 ## Fora da 0.1.0
 
 Revisão (comentários desde a 0.1.6; notas de rodapé desde a 0.1.10; controle de alterações desde a 0.1.13), gerar e atualizar
-índices e sumários (preservados como campo desde a 0.1.3), mala direta, edição de equações e formas (preservadas sem
-edição desde a 0.1.2; o texto das caixas se edita desde a 0.1.5), colunas na tela (preservadas desde a 0.1.12; as seções se editam desde a 0.1.12), ortografia (feita na 0.1.36 pela API do Windows; só o corpo,
+índices e sumários (preservados como campo desde a 0.1.3), mala direta, edição de formas (preservadas sem
+edição desde a 0.1.2; o texto das caixas se edita desde a 0.1.5; a edição de equações veio depois da 0.1.48, ver "Equações"), colunas na tela (preservadas desde a 0.1.12; as seções se editam desde a 0.1.12), ortografia (feita na 0.1.36 pela API do Windows; só o corpo,
 sem gramática), `.doc`, RTF, ODT e macros (nunca).
 
 ## Riscos abertos

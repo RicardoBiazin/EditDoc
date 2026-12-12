@@ -26,6 +26,7 @@ from editdoc.modelo.documento import (CARACTERE_OBJETO, Documento, Imagem, Marca
                                       paragrafos_de)
 from editdoc.modelo.estilos import NIVEL_CORPO, catalogo_sem_catalogo
 from editdoc.modelo.numeracao import lista_efetiva, rotulos_do_documento
+from editdoc.modelo.texto_plano import run_da_equacao
 
 #: Esquemas de endereco que o link exportado pode ter. O resto vira texto.
 ESQUEMAS_LINK = ("http", "https", "mailto", "tel")
@@ -294,6 +295,7 @@ class _Conversor:
                 self._marca(r.marca, saida)
                 continue
             self._extras(r.extras, _EXTRAS_RUN)
+            r = run_da_equacao(r)  # 0.1.49: a equacao sai como texto linear
             if r.objeto is not None:
                 self.coletor.somar("WEB_OBJETOS")
                 continue

@@ -72,6 +72,7 @@ ROTULOS = {
     "excluir_tabela": "Excluir tabela", "inserir_imagem": "Imagem",
     "tamanho_imagem": "Tamanho da imagem", "inserir_link": "Link", "remover_link": "Remover link",
     "posicao_tamanho": "Posição",
+    "inserir_equacao": "Equação", "editar_equacao": "Editar",
     "inserir_caixa_texto": "Caixa de Texto", "formatar_forma": "Formatar Forma",
     "editar_texto_forma": "Editar Texto",
     "primeira_diferente": "Primeira página diferente",
@@ -666,14 +667,18 @@ class Faixa(QFrame):
             _menu("Cabeçalho e Rodapé", [c.acao(i) for i in (
                 "editar_cabecalho", "remover_cabecalho", "editar_rodape", "remover_rodape",
                 "numero_topo_centro", "numero_rodape_centro", "numero_x_de_y")]))
-        # Texto e simbolos (0.1.44): data e hora, campo e simbolo.
+        # Texto e simbolos (0.1.44): data e hora, campo e simbolo. A equacao (sem numero de versao
+        # ainda) mora aqui, como no Word (Simbolos), sem grupo novo: um grupo a mais tira a
+        # largura dos outros e recolhe o das Paginas antes da hora.
         texto = GrupoFaixa(
             "Texto e Símbolos", _duas_linhas(
-                [_botao(c, "inserir_data_hora"), _botao(c, "inserir_campo")],
-                [_botao(c, "inserir_simbolo"), botao_partes(c, self._editor)]),
+                [_botao(c, "inserir_data_hora"), _botao(c, "inserir_campo"),
+                 _botao(c, "inserir_equacao")],
+                [_botao(c, "inserir_simbolo"), botao_partes(c, self._editor),
+                 _botao(c, "editar_equacao")]),
             _menu("Texto e Símbolos", [c.acao(i) for i in (
-                "inserir_data_hora", "inserir_campo", "inserir_simbolo", "partes_salvar",
-                "partes_expandir")]))
+                "inserir_data_hora", "inserir_campo", "inserir_simbolo", "inserir_equacao",
+                "editar_equacao", "partes_salvar", "partes_expandir")]))
         # Formas e caixas de texto (0.1.45).
         ids_formas = [f"forma_{t.chave}" for t in fx_formas.FORMAS_DO_MENU]
         formas = GrupoFaixa(

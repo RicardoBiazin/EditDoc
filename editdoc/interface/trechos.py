@@ -521,9 +521,13 @@ class LayoutPorTrechos(QAbstractTextDocumentLayout):
         item.setWidth(tam.width())
         if f.verticalAlignment() == f.VerticalAlignment.AlignMiddle:
             from PySide6.QtGui import QFontMetrics
-            meio = QFontMetrics(f.font()).xHeight() / 2.0
-            item.setAscent((tam.height() + meio) / 2.0)
-            item.setDescent((tam.height() - meio) / 2.0)
+            # Medido no Qt 6.12 (0.1.49): a fonte e' a do formato resolvida contra a padrao do
+            # documento e o centro do objeto fica a um quarto da altura (inteira) do x acima da
+            # linha de base.
+            meio = QFontMetrics(f.font().resolve(self._d.defaultFont())).xHeight() / 4.0
+            descida = max(tam.height() / 2.0 - meio, 0.0)
+            item.setAscent(tam.height() - descida)
+            item.setDescent(descida)
         else:
             item.setDescent(0)
             item.setAscent(tam.height())

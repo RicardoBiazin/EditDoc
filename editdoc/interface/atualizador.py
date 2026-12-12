@@ -103,6 +103,9 @@ class AtualizadorDeEstado(QObject):
         for id_ in FORMA_SELECIONADA:
             c.acao(id_).setEnabled(forma is not None)
         c.acao("editar_texto_forma").setEnabled(bool(forma and forma.get("texto")))
+        # Equacao selecionada ou ao lado do caret: editar (o formato do caractere, sem ler o XML).
+        c.acao("editar_equacao").setEnabled(
+            getattr(self._editor, "equacao_selecionada", lambda: None)() is not None)
         # Link (0.1.3): remover e abrir so' com o cursor num link.
         no_link = links.link_no_cursor(self._editor.document(), cursor) is not None
         for id_ in LINK:

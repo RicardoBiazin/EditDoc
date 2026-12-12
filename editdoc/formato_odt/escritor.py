@@ -46,6 +46,7 @@ from editdoc.modelo.estilos import (CAMPOS_PARAGRAFO, Estilo, Estilos, catalogo_
                                     nivel_de_titulo)
 from editdoc.modelo.numeracao import NIVEIS, Nivel, lista_efetiva
 from editdoc.modelo.pagina import Pagina
+from editdoc.modelo.texto_plano import run_da_equacao
 
 #: Papel A4 e margens, se o documento nao trouxer pagina valida (nao deve acontecer).
 _ESTILO_BORDA = {"simples": "solid", "dupla": "double", "pontilhada": "dotted",
@@ -426,6 +427,7 @@ class _Escritor:
                 self._marca(destino, r.marca)
                 continue
             self._avisar_extras(r.extras, _EXTRAS_RUN, "run")
+            r = run_da_equacao(r)  # 0.1.49: a equacao sai como texto linear
             if r.objeto is not None:
                 self.coletor.somar("ODT_EXP_OBJETOS")
                 continue
