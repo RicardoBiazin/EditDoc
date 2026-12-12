@@ -44,7 +44,7 @@ from collections import OrderedDict
 
 from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer
 from PySide6.QtGui import (QAbstractTextDocumentLayout, QBrush, QColor, QFont, QFontMetricsF,
-                           QImage, QPainterPath, QPen, QPolygonF, QTextCharFormat,
+                           QImage, QLinearGradient, QPainterPath, QPen, QPolygonF, QTextCharFormat,
                            QTextCursor, QTextDocument, QTextFormat, QTextFrameFormat,
                            QTextImageFormat)
 
@@ -1254,6 +1254,76 @@ def _pintar_wordart(painter, fig: fx.Figura, r: QRectF, tema) -> None:
     painter.drawText(r, int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine), texto)
 
 
+def _pincel_gradiente(fig: fx.Figura, r: QRectF, tema) -> QBrush | None:
+    """O pincel do gradiente linear da forma (a:gradFill com a:lin), ou None. A linha do gradiente
+    passa pelo centro, na direcao do angulo (no sentido horario, a partir do eixo x), com o
+    comprimento que leva a primeira cor ao canto de tras e a ultima ao da frente."""
+    if fig.gradiente is None:
+        return None
+    paradas, angulo = fig.gradiente
+    rad = math.radians(angulo / 60000.0)
+    ux, uy = math.cos(rad), math.sin(rad)
+    meio = 0.5 * (abs(r.width() * ux) + abs(r.height() * uy))
+    c = r.center()
+    grad = QLinearGradient(QPointF(c.x() - ux * meio, c.y() - uy * meio),
+                           QPointF(c.x() + ux * meio, c.y() + uy * meio))
+    for pos, cor in paradas:
+        q = _qcor(cor, tema)
+        if q is None:
+            return None
+        grad.setColorAt(pos / 100000.0, q)
+    return QBrush(grad)
+
+
+def _vetor_da_sombra(fig: fx.Figura) -> tuple:
+    """(dx, dy, desfoque) da sombra em twips, na pagina (o que o arquivo diz)."""
+    _cor, desfoque, distancia, direcao = fig.sombra
+    d = distancia / EMU_POR_TWIP
+    rad = math.radians(direcao / 60000.0)
+    return d * math.cos(rad), d * math.sin(rad), desfoque / EMU_POR_TWIP
+
+
+def _deslocamento_da_sombra(fig: fx.Figura) -> tuple:
+    """(dx, dy, desfoque) da sombra no quadro do objeto: o painter ja' esta' girado e espelhado e
+    o deslocamento do arquivo e' na pagina, entao desfaz o giro e o espelho."""
+    dx, dy, desfoque = _vetor_da_sombra(fig)
+    if fig.rot:
+        g = -math.radians(fig.rot / 60000.0)
+        dx, dy = dx * math.cos(g) - dy * math.sin(g), dx * math.sin(g) + dy * math.cos(g)
+    if fig.flip_h:
+        dx = -dx
+    if fig.flip_v:
+        dy = -dy
+    return dx, dy, desfoque
+
+
+def _pintar_sombra(painter, fig: fx.Figura, r: QRectF, caminhos, com_cor: bool, caneta, tema) -> None:
+    """A sombra externa (a:outerShdw): a silhueta da forma deslocada, na cor da sombra. O desfoque
+    e' aproximado por camadas mais largas e mais fracas (nao ha' filtro de desfoque)."""
+    cor = _qcor(fig.sombra[0], tema)
+    if cor is None:
+        return
+    dx, dy, desfoque = _deslocamento_da_sombra(fig)
+    camadas = 4 if desfoque > 0 else 1
+    alfa = cor.alphaF()
+    painter.save()
+    painter.translate(dx, dy)
+    for i in range(camadas):
+        mais = desfoque * (1.0 - i / camadas) if camadas > 1 else 0.0
+        c = QColor(cor)
+        c.setAlphaF(max(0.0, min(1.0, alfa / camadas if camadas > 1 else alfa)))
+        painter.setBrush(QBrush(c) if com_cor else Qt.BrushStyle.NoBrush)
+        pen = QPen(c)
+        largura = mais + (caneta.widthF() if caneta is not None else 0.0)
+        pen.setWidthF(largura)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen if largura > 0 and (mais > 0 or not com_cor) else Qt.PenStyle.NoPen)
+        for caminho, modo, _traca in caminhos:
+            if modo is not None or not com_cor:
+                painter.drawPath(caminho)
+    painter.restore()
+
+
 def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) -> None:
     if r.width() <= 0 and r.height() <= 0:
         return
@@ -1290,8 +1360,14 @@ def _pintar_figura(painter, doc, obj, chave, fig: fx.Figura, r: QRectF, tema) ->
                 _pintar_conector(painter, fig, r, caneta)
         else:
             preench = _qcor(fig.preenchimento, tema)
-            for caminho, modo, traca in _caminhos(fig, r):
-                if preench is not None and modo is not None:
+            caminhos = _caminhos(fig, r)
+            if fig.sombra is not None:
+                _pintar_sombra(painter, fig, r, caminhos, preench is not None, caneta, tema)
+            pincel_grad = _pincel_gradiente(fig, r, tema) if preench is not None else None
+            for caminho, modo, traca in caminhos:
+                if pincel_grad is not None and modo == "norm":
+                    painter.setBrush(pincel_grad)
+                elif preench is not None and modo is not None:
                     painter.setBrush(QBrush(_tom(preench, modo)))
                 else:
                     painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -1357,6 +1433,12 @@ def _folga_de_pintura(posto: mf.Posto) -> tuple:
     if fig is not None and fig.tipo == "forma" and fig.geometria in geometrias.PASSAM_DA_CAIXA:
         for i, e in enumerate(geometrias.excesso(fig.geometria, w, h, fig.ajustes)):
             lados[i] += e
+    if fig is not None and fig.sombra is not None:
+        dx, dy, desfoque = _vetor_da_sombra(fig)
+        lados[0] += max(0.0, -dx) + desfoque
+        lados[1] += max(0.0, -dy) + desfoque
+        lados[2] += max(0.0, dx) + desfoque
+        lados[3] += max(0.0, dy) + desfoque
     return tuple(lados)
 
 
@@ -1431,8 +1513,8 @@ def desenhar_pagina(painter, doc: QTextDocument, indice: int, atras: bool,
             fl = posto.extra.get("fl")
             ex = (0.0, 0.0, 0.0, 0.0)
             if fl is not None and fl.figura.tipo == "forma" and \
-                    fl.figura.geometria in geometrias.PASSAM_DA_CAIXA:
-                ex = geometrias.excesso(fl.figura.geometria, w, h, fl.figura.ajustes)
+                    (fl.figura.geometria in geometrias.PASSAM_DA_CAIXA or fl.figura.sombra):
+                ex = tuple(v - 60.0 for v in _folga_de_pintura(posto))
             if not QRectF(x - 200 - ex[0], y - 200 - ex[1], w + 400 + ex[0] + ex[2],
                           h + 400 + ex[1] + ex[3]).intersects(recorte):
                 continue

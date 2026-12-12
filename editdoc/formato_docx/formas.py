@@ -537,6 +537,13 @@ class Formato:
     espelho_h: bool = False
     espelho_v: bool = False
     z: int | None = None
+    #: Gradiente linear de duas cores: (cor inicial, cor final, angulo em graus) ou None.
+    gradiente: tuple | None = None
+    #: Sombra externa: (cor, transparencia 0-100, desfoque EMU, distancia EMU, direcao em graus).
+    sombra: tuple | None = None
+    #: Alinhamento vertical do texto ("t", "ctr", "b") e margens internas (l, t, r, b) em EMU.
+    ancora: str = "t"
+    margens: tuple = (91440, 45720, 91440, 45720)
 
 
 def _hex(rgba) -> str:
@@ -569,7 +576,30 @@ def formato_de(obj: ObjetoOpaco | None) -> Formato | None:
         seta_ini=fig.seta_ini or "none", seta_fim=fig.seta_fim or "none",
         descr=(doc_pr.get("descr") or "") if doc_pr is not None else "",
         rotacao=(fig.rot / ROTACAO_PASSO) % 360.0, espelho_h=fig.flip_h, espelho_v=fig.flip_v,
-        z=posicao.z_de(obj.xml) if quadro.tag == _WP % "anchor" else None)
+        z=posicao.z_de(obj.xml) if quadro.tag == _WP % "anchor" else None,
+        gradiente=_gradiente_do_formato(fig), sombra=_sombra_do_formato(fig),
+        ancora=fig.ancora_texto, margens=tuple(fig.margens))
+
+
+def _gradiente_do_formato(fig):
+    if fig.gradiente is None:
+        return None
+    paradas, angulo = fig.gradiente
+    ini, fim = fx.resolver(paradas[0][1]), fx.resolver(paradas[-1][1])
+    if ini is None or fim is None:
+        return None
+    return _hex(ini), _hex(fim), (angulo / ROTACAO_PASSO) % 360.0
+
+
+def _sombra_do_formato(fig):
+    if fig.sombra is None:
+        return None
+    cor, desfoque, distancia, direcao = fig.sombra
+    rgba = fx.resolver(cor)
+    if rgba is None:
+        return None
+    return (_hex(rgba), round((255 - rgba[3]) * 100 / 255), desfoque, distancia,
+            (direcao / ROTACAO_PASSO) % 360.0)
 
 
 # -- formatar ---------------------------------------------------------------------------------
@@ -614,6 +644,14 @@ def _preenchimento(sppr, escolha: dict, atual: Formato) -> None:
         alfa = alfa_antes
     if cor == "nenhum":
         novo = etree.Element(_A % "noFill")
+    elif cor is None and existente is not None and existente.tag == _A % "gradFill":
+        # So' a transparencia de um gradiente: o alfa em cada parada, as cores ficam como estao.
+        for gs in existente.iter(_A % "gs"):
+            if len(gs):
+                _tirar(gs[0], "alpha")
+                if alfa is not None and alfa < 100000:
+                    etree.SubElement(gs[0], _A % "alpha", val=str(alfa))
+        return
     elif cor is None and existente is not None and existente.tag == _A % "solidFill" \
             and len(existente):
         # So' a transparencia: o mesmo elemento de cor (de tema, com os modificadores), com o alfa.
@@ -630,6 +668,124 @@ def _preenchimento(sppr, escolha: dict, atual: Formato) -> None:
         sppr.remove(existente)
     else:
         _inserir_apos_ultimo(sppr, novo, ("xfrm", "custGeom", "prstGeom"))
+
+
+def _angulo_valido(v) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise FormaRecusada("O ângulo do gradiente é um número de graus.")
+    return float(v) % 360.0
+
+
+def _gradiente(sppr, escolha: dict) -> None:
+    """Gradiente linear de duas cores como o Word grava: a:gradFill (flip none, rotWithShape 1),
+    a:gsLst com duas a:gs (0 e 100000) e a:lin (ang, scaled 0). Troca o preenchimento atual."""
+    g = escolha["gradiente"]
+    if not isinstance(g, (tuple, list)) or len(g) != 3:
+        raise FormaRecusada("O gradiente pede cor inicial, cor final e ângulo.")
+    ini, fim = _cor_valida(g[0]), _cor_valida(g[1])
+    angulo = _angulo_valido(g[2])
+    alfa = None
+    existente = next((f for f in sppr if f.tag in [_A % n for n in _PREENCHIMENTOS]), None)
+    if "transparencia" in escolha:
+        t = escolha["transparencia"]
+        if not isinstance(t, (int, float)) or not 0 <= t <= 100:
+            raise FormaRecusada("A transparência vai de 0 a 100%.")
+        alfa = round((100 - t) * 1000)
+    else:
+        alfa = _alfa_de(existente) if existente is not None and existente.tag == _A % "solidFill" \
+            else None
+    novo = etree.Element(_A % "gradFill", flip="none", rotWithShape="1")
+    lista = etree.SubElement(novo, _A % "gsLst")
+    for pos, cor in ((0, ini), (100000, fim)):
+        gs = etree.SubElement(lista, _A % "gs", pos=str(pos))
+        srgb = etree.SubElement(gs, _A % "srgbClr", val=cor)
+        if alfa is not None and alfa < 100000:
+            etree.SubElement(srgb, _A % "alpha", val=str(alfa))
+    etree.SubElement(novo, _A % "lin", ang=str(round(angulo * ROTACAO_PASSO) % 21600000),
+                     scaled="0")
+    if existente is not None:
+        existente.addprevious(novo)
+        sppr.remove(existente)
+    else:
+        _inserir_apos_ultimo(sppr, novo, ("xfrm", "custGeom", "prstGeom"))
+
+
+def _numero(valor, nome: str, minimo: int, maximo: int) -> int:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor) \
+            or not minimo <= valor <= maximo:
+        raise FormaRecusada(f"{nome} fora da faixa.")
+    return int(round(valor))
+
+
+def _sombra(sppr, escolha: dict) -> None:
+    """Sombra externa (a:effectLst/a:outerShdw). "nenhuma" tira so' a outerShdw (outros efeitos
+    ficam). Um dicionario muda so' as chaves dadas (cor, transparencia, desfoque, distancia,
+    direcao); numa sombra que o arquivo ja' tem, o que nao foi pedido (algn, sx...) fica igual."""
+    pedido = escolha["sombra"]
+    efeitos = sppr.find(_A % "effectLst")
+    if pedido == "nenhuma":
+        if efeitos is not None:
+            _tirar(efeitos, "outerShdw")
+            if not len(efeitos):
+                sppr.remove(efeitos)
+        return
+    if not isinstance(pedido, dict):
+        raise FormaRecusada("Sombra desconhecida.")
+    if efeitos is None:
+        efeitos = etree.Element(_A % "effectLst")
+        _inserir_apos_ultimo(sppr, efeitos, (*_ANTES_DO_LN, "ln"))
+    sombra = efeitos.find(_A % "outerShdw")
+    novo = sombra is None
+    if novo:
+        sombra = etree.Element(_A % "outerShdw", blurRad="50800", dist="38100", dir="2700000",
+                               algn="tl", rotWithShape="0")
+        efeitos.insert(0, sombra)
+    if "desfoque" in pedido:
+        sombra.set("blurRad", str(_numero(pedido["desfoque"], "O desfoque", 0, 100 * 12700)))
+    if "distancia" in pedido:
+        sombra.set("dist", str(_numero(pedido["distancia"], "A distância", 0, 200 * 12700)))
+    if "direcao" in pedido:
+        sombra.set("dir", str(round(_angulo_valido(pedido["direcao"]) * ROTACAO_PASSO) % 21600000))
+    if novo or "cor" in pedido or "transparencia" in pedido:
+        antigo = next((f for f in sombra if isinstance(f.tag, str)), None)
+        antigo_alfa = None
+        if antigo is not None:
+            a = antigo.find(_A % "alpha")
+            antigo_alfa = fx._int(a.get("val"), 100000) if a is not None else None
+        if "transparencia" in pedido:
+            t = pedido["transparencia"]
+            if not isinstance(t, (int, float)) or isinstance(t, bool) or not 0 <= t <= 100:
+                raise FormaRecusada("A transparência vai de 0 a 100%.")
+            alfa = round((100 - t) * 1000)
+        else:
+            alfa = antigo_alfa if antigo_alfa is not None else (None if not novo else 40000)
+        if "cor" in pedido or antigo is None:
+            cor = etree.Element(_A % "srgbClr", val=_cor_valida(pedido.get("cor", "000000")))
+            for f in list(sombra):
+                sombra.remove(f)
+            sombra.append(cor)
+        else:
+            cor = antigo
+            _tirar(cor, "alpha")
+        if alfa is not None and alfa < 100000:
+            etree.SubElement(cor, _A % "alpha", val=str(alfa))
+
+
+def _corpo(wsp, escolha: dict) -> None:
+    """Alinhamento vertical do texto (anchor) e margens internas (lIns, tIns, rIns, bIns)."""
+    corpo = wsp.find(_WPS % "bodyPr")
+    if corpo is None:
+        corpo = etree.SubElement(wsp, _WPS % "bodyPr")
+    if "ancora" in escolha:
+        if escolha["ancora"] not in ("t", "ctr", "b"):
+            raise FormaRecusada("O alinhamento vertical do texto é em cima, no meio ou embaixo.")
+        corpo.set("anchor", escolha["ancora"])
+    if "margens" in escolha:
+        m = escolha["margens"]
+        if not isinstance(m, (tuple, list)) or len(m) != 4:
+            raise FormaRecusada("As margens internas são esquerda, cima, direita e baixo.")
+        for nome, v in zip(("lIns", "tIns", "rIns", "bIns"), m):
+            corpo.set(nome, str(_numero(v, "A margem interna", 0, 10 * 360000 * 10)))
 
 
 def _linha(sppr, escolha: dict, atual: Formato) -> None:
@@ -723,8 +879,9 @@ def _z(quadro, raiz, z: int) -> None:
 
 def aplicar(xml: bytes, escolha: dict) -> bytes:
     """O XML do objeto com o que `escolha` pede (chaves: preenchimento, transparencia, contorno,
-    espessura, estilo, seta_ini, seta_fim, descr, rotacao, espelho_h, espelho_v, z). O resto fica
-    igual. FormaRecusada se o objeto nao e' formatavel ou o valor nao serve."""
+    espessura, estilo, seta_ini, seta_fim, descr, rotacao, espelho_h, espelho_v, z, e, das Formas 2:
+    gradiente = (cor1, cor2, graus), sombra = "nenhuma" ou {cor, transparencia, desfoque, distancia,
+    direcao}, ancora = "t"|"ctr"|"b", margens = (l, t, r, b) em EMU). O resto fica igual. FormaRecusada se o objeto nao e' formatavel ou o valor nao serve."""
     raiz = _parse(xml)
     wsp = _wsp_de(raiz)
     quadro = _quadro_de(raiz)
@@ -742,10 +899,17 @@ def aplicar(xml: bytes, escolha: dict) -> bytes:
     atual = Formato(preenchimento=_hex(pre) if pre is not None else None,
                     contorno=_hex(lin) if lin is not None else None,
                     espessura_emu=fig_atual.linha_larg)
-    if "preenchimento" in escolha or "transparencia" in escolha:
+    if ("preenchimento" in escolha or "transparencia" in escolha) and \
+            escolha.get("gradiente") is None:
         _preenchimento(sppr, escolha, atual)
+    if "gradiente" in escolha and escolha["gradiente"] is not None:
+        _gradiente(sppr, escolha)
     if any(k in escolha for k in ("contorno", "espessura", "estilo", "seta_ini", "seta_fim")):
         _linha(sppr, escolha, atual)
+    if "sombra" in escolha:
+        _sombra(sppr, escolha)
+    if "ancora" in escolha or "margens" in escolha:
+        _corpo(wsp, escolha)
     if any(k in escolha for k in ("rotacao", "espelho_h", "espelho_v")):
         ln = sppr.find(_A % "ln")
         espessura = 0
