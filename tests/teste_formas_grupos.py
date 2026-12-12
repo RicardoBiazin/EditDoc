@@ -674,9 +674,41 @@ def testar_janela() -> None:
     janela.close()
 
 
+def testar_grupo_do_word() -> None:
+    secao("desagrupar um grupo no estilo do Word (chOff e chExt com escala)")
+    xml = tf._r(tf.ancora(84, tf.URI_GRUPO, tf.grupo(1828800, 1828800), 1828800, 1828800))
+    obj = formas._objeto(xml)
+    checa(grupos.eh_grupo(obj), "o grupo do Word e' reconhecido como grupo")
+    motivo = grupos.pode_desagrupar(obj)
+    checa(motivo is None, f"e' desagrupavel ({motivo})")
+    soltos = grupos.desagrupar(obj, (100 * EMU, 200 * EMU, 1828800, 1828800), ident=300)
+    checa_igual(len(soltos), 2, "dois objetos soltos")
+    medidas = []
+    for s in soltos:
+        r = _raiz(s.xml)
+        anc = next(r.iter(WP % "anchor"))
+        ext = anc.find(WP % "extent")
+        medidas.append((int(ext.get("cx")), int(ext.get("cy")),
+                        int(anc.find(WP % "positionH").find(WP % "posOffset").text),
+                        int(anc.find(WP % "positionV").find(WP % "posOffset").text)))
+        checa_igual(posicao.problemas(r), [], "cada solto passa no validador")
+    # o filho tem 500 no espaco do filho (1000): com a caixa em 1828800 a escala e' 1828,8
+    checa_igual(medidas[0][:2], (914400, 914400), "o filho 1 ganhou o tamanho da escala")
+    checa_igual(medidas[0][2:], (100 * EMU, 200 * EMU), "o filho 1 fica no canto do grupo")
+    checa_igual(medidas[1][2:], (100 * EMU + 914400, 200 * EMU + 914400),
+                "o filho 2 fica deslocado pela escala")
+    de_novo = grupos.agrupar([(s, (m[2], m[3], m[0], m[1])) for s, m in zip(soltos, medidas)],
+                             ident=400)
+    wgp = next(_raiz(de_novo.xml).iter(WPG % "wgp"))
+    ext = wgp.find(WPG % "grpSpPr").find(A % "xfrm").find(A % "ext")
+    checa_igual((int(ext.get("cx")), int(ext.get("cy"))), (1828800, 1828800),
+                "reagrupar devolve a caixa original")
+
+
 def main() -> int:
     if not QT:
         return pular("PySide6 nao instalado")
+    testar_grupo_do_word()
     testar_xml()
     testar_recusas()
     testar_contas()

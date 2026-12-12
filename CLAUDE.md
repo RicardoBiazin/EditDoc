@@ -167,6 +167,16 @@ causou defeito.
   `aplicar_formato_da_forma`; comandos `forma_<chave>`, `inserir_caixa_texto`, `formatar_forma`,
   `editar_texto_forma`, `forma_para_frente`, `forma_para_tras` (nascem travados em documento protegido:
   nenhum entra em `protecao.LEITURA`).
+- Formas 2 (ramo `formas2`, sem versao): `modelo/geometrias.py` (sem Qt: `caminhos(prst, w, h, ajustes)`, `conhecidas()`,
+  `AJUSTES`, `PASSAM_DA_CAIXA`, teto `MAXIMO_DE_COMANDOS`), `ponte_qt/flutuantes.py` (`_caminhos`, `_pincel_gradiente`,
+  `_pintar_sombra`, `_folga_de_pintura`), `Figura.gradiente` e `Figura.sombra` em `formato_docx/flutuantes.py`;
+  `formato_docx/formas.aplicar` ganhou as chaves `gradiente`, `sombra`, `ancora` e `margens` (sem chave de `adj`);
+  `formato_docx/grupos.py` (sem Qt: `agrupar`, `desagrupar`, `eh_grupo`, `GrupoRecusado`), `edicao/arranjo.py`
+  (`novas_posicoes`, `agrupar`, `desagrupar`, `alinhar`), `PainelDocumento.objetos_selecionados`,
+  `alternar_na_selecao`, `agrupar_selecionados`, `desagrupar_selecionado`, `alinhar_selecionados`;
+  comandos `objetos_*`, `agrupar_objetos`, `desagrupar_objetos`, `selecionar_objetos` (todos travados em
+  documento protegido). Nenhuma `PROP_` nova. Testes: `teste_formas_galeria.py`, `teste_formas_efeitos.py`,
+  `teste_formas_grupos.py`.
 - Acessibilidade e estrutura (0.1.47): `modelo/acessibilidade_doc.py` (problemas, catalogo, contraste WCAG; sem Qt),
   `formato_docx/texto_alternativo.py` (descr, decorativa; sem Qt), `edicao/acessibilidade_doc.py` (verificacao em
   fatias), `edicao/texto_alternativo.py`, `edicao/estrutura.py` (promover, rebaixar, mover secao),
@@ -602,3 +612,8 @@ Testar uma tecla é apertar a tecla (`QTest.keyClick`), não chamar o método.
 | Tema (aba Design) | `QMenu` nao tem `setIconSize` (use `QProxyStyle`, instancias num dicionario do modulo). O tint do Word: `themeTint="66"` = mais claro 60%. O desfazer do tema cabe em UM `beginEditBlock` (catalogo, propriedades dos blocos e fundo). Tema opaco (relacao propria) nao e' trocado. Validacao na gravacao e' frouxa (so' o XML abrir). `ponte_qt/flutuantes._TEMAS` usa os bytes como chave, nao `id()`. |
 | Cor da pagina | `w:background` vem ANTES do `w:body` e so' aparece no Word com `displayBackgroundShape`. So' a tela pinta (`vista_paginas`, `_tile`, `paintEvent`); `desenhar_folha`/`impressao.pintar_pagina` (PDF e impressao) nunca. Trocar a cor limpa o cache de tiles. |
 | Aba nova | Atualizar `ABAS` em `tests/teste_galeria.py` e a lista de letras de dica em `tests/teste_acessibilidade.py` (G entrou). |
+| `Gerente.lista()` e bloco de edicao | A lista de objetos e' guardada por `doc.revision()`, que so' muda no FIM do bloco de edicao. Chamar `objeto_na_folha`/`lista()` DENTRO de `beginEditBlock` guarda uma lista velha: calcular os retangulos antes de abrir o bloco (`edicao/arranjo.py`, `mover_objeto_selecionado`). Nos testes: `drenar_eventos(2)` e `layout_pag.atualizar_flutuantes()` antes de ler retangulos. |
+| id de comando repetido | `alinhar_esquerda`, `alinhar_direita` e `distribuir_*` ja' eram de paragrafo e tabela; os de objeto se chamam `objetos_*`. Id novo nao pode entrar em `protecao.LEITURA`. |
+| grupo e `opacos.classificar` | Um grupo com caixa de texto dentro volta `caixa_de_texto`: para saber se e' grupo, olhar a estrutura (`grupos.eh_grupo`: o filho de `graphicData` e' `wgp`). O lxml seguro recusa aninhamento acima de 256; a profundidade do grupo se mede com busca iterativa (`grupos._profundidade`), nunca recursiva. |
+| faixa estreita | Grupo novo na aba Inserir faz o grupo Paginas colapsar e quebra as dicas de teclado (`teste_acessibilidade`). Comando novo de formas vai no menu Organizar do grupo Formas. |
+| forma aberta e preenchimento | Chaves e conectores (caminho aberto) so' tem traco; o Qt preenche com OddEvenFill por padrao, entao nao preencher caminho aberto. A sombra nao vale para linha. |

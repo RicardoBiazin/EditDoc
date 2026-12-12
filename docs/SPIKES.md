@@ -3626,3 +3626,91 @@ Ordem sugerida para uma versão própria, cada passo com a suíte e o oráculo v
 Antes de qualquer linha: abrir no Word os documentos de prova (um boletim de duas colunas com título em largura
 toda, uma seção contínua de três colunas entre dois textos) para ter o oráculo de posição por coluna, que o
 `lastRenderedPageBreak` não dá.
+
+## Formas 2: galeria, grupos, alinhar, gradiente e sombra (branch `formas2`, sobre a 0.1.48 + docs, sem versão nova)
+
+Cinco itens pedidos; os cinco entraram, cada um com os limites abaixo. Nenhum mexe na paginação (o espaço que o
+Qt reserva para o objeto é o do `wp:extent`, como antes) nem no caminho da digitação de um documento sem formas.
+
+### 1. Galeria de formas (entrou, sem alças de ajuste)
+
+- `modelo/geometrias.py` (sem Qt) devolve, para cada `prst`, os caminhos em coordenadas da caixa (`caminhos(prst,
+  w, h, ajustes)`): 136 predefinições conhecidas, 135 delas na galeria da faixa. Os `adj` do arquivo são lidos e
+  respeitados na pintura; `aplicar` não tem chave de ajuste e o `avLst` volta como veio. Valor fora de faixa é
+  limitado (nunca exceção) e o número de comandos de um caminho tem teto (`MAXIMO_DE_COMANDOS`, 4000).
+- Forma desconhecida segue preservada e aparece como retângulo.
+- Aproximadas (não idênticas às do Word): setas curvas, fitas, pergaminhos, sol, balões de nuvem, "armazenamento
+  interno" e "fita" do fluxograma, e a barra inclinada de `mathNotEqual`. O dano é só visual.
+- Não feito: alça amarela de ajuste na tela e campo de ajuste na caixa Formatar forma. Exigiria editar `avLst` com
+  as fórmulas de cada forma (o que cada `adj` significa em pontos), com contraprova contra o Word; fica para uma
+  rodada que tenha o Word aberto como oráculo.
+- Caminho aberto (chaves, conectores) pinta só o traço; o Qt preenche com OddEvenFill por padrão.
+
+### 2. Agrupar e desagrupar (entrou)
+
+- `formato_docx/grupos.py` (sem Qt). O grupo é gravado como o Word grava (`wpg:wgp` com `cNvGrpSpPr`, `grpSpPr/a:xfrm`
+  com `chOff` 0,0 e `chExt` = `ext`, filhos `wps:wsp`, `pic:pic` e `wpg:grpSp`), relativo à página, `wrapNone` (ou a
+  quebra comum das peças). Só o `Choice` é gravado: não há `Fallback` de VML. O Word abre; programas sem `wpg`
+  não veem o grupo.
+- Desagrupar devolve os objetos no lugar certo da folha, aplicando a escala `ext / chExt`; um `wpg:grpSp` interno
+  vira um grupo (`wgp`). Ida e volta (agrupar, desagrupar, agrupar) devolve a mesma caixa.
+- Recusas, sempre com o motivo e sem exceção: grupo girado ou espelhado (desagrupar), mais de 500 peças, mais de 10
+  níveis, peça que não é forma, imagem ou grupo (tabela, gráfico), grupo vazio, e mais de 2000 objetos na ação.
+- Documento hostil (aninhamento de 40, 200 e 3000 níveis, 700 filhos, 3000 objetos): recusa antes de mexer no
+  documento. O lxml seguro rejeita aninhamento acima de 256; a profundidade se mede com busca iterativa.
+- Medido: agrupar 500 peças leva 1,8 s (uma vez, num passo de desfazer).
+- Não feito: grupo girado não se desagrupa (as peças teriam de ganhar a rotação e o deslocamento do centro).
+
+### 3. Seleção múltipla, alinhar e distribuir (entrou)
+
+- Ctrl ou Shift + clique soma ou tira um objeto flutuante da seleção; contorno tracejado nos extras. A seleção de
+  vários vale só no corpo (não no cabeçalho, rodapé ou nota), na mesma página, e não inclui objeto na linha do
+  texto. Ela se invalida quando o documento muda (`doc.revision()`).
+- Setas movem todos de uma vez, num único bloco de edição. Delete e Backspace apagam só o objeto principal (os
+  outros ficam): apagar vários de uma vez não entrou.
+- Alinhar (esquerda, centro, direita, topo, meio, base) e distribuir (horizontal, vertical), em relação à seleção, à
+  página ou à margem; mínimo 2 objetos para alinhar à seleção, 3 para distribuir à seleção, 1 e 2 em relação à página
+  ou à margem. Um passo de desfazer por ação. Usa `mover(reancorar=False)`: o objeto não troca de parágrafo.
+- Armadilha achada: `Gerente.lista()` é guardada por `doc.revision()`, que só muda ao fim do bloco de edição. Chamar
+  `objeto_na_folha` dentro do bloco guarda uma lista velha e os objetos andam errado; os retângulos são calculados
+  antes do bloco.
+- Controle de alterações: o objeto se comporta como os outros (mover é mudança de posição, sem marca de revisão).
+
+### 4. Gradiente e sombra (entrou)
+
+- `a:gradFill` linear de duas cores com ângulo (`a:lin ang`), lido até 16 paradas, escrito com duas; a cor de tema
+  continua `schemeClr`. Gradiente de caminho (`a:path`) é lido e pintado com a primeira cor, sem editar.
+- `a:effectLst/a:outerShdw` (cor, `blurRad`, `dist`, `dir`, `algn`, `rotWithShape`), inserido depois de `a:ln`.
+  O desfoque é aproximado por 4 camadas translúcidas e a folga de pintura cresce com a sombra, para a tecla não
+  deixar resto na tela. Sombra em linha ou conector: não pintada (a linha não tem corpo).
+- Só o que o usuário muda é reescrito; o resto do `spPr` volta igual.
+
+### 5. Texto na forma (entrou)
+
+- `bodyPr anchor` (t, ctr, b) e margens `lIns`, `tIns`, `rIns`, `bIns` na caixa Formatar forma (em pt); o diálogo
+  devolve só o que mudou. A caixa de texto já usava o `anchor` e as margens na pintura.
+
+### Medidas
+
+- Suíte completa (`tests/rodar_todos.py`, `QT_QPA_PLATFORM` ausente, com a rodada `EDITDOC_TRECHOS=0` que o próprio
+  roteiro faz): 15792 verificações, 0 falhas. Os testes novos também passam com `EDITDOC_TRECHOS=0` avulso.
+- Gate de desempenho (`tests/teste_desempenho.py`, núcleos P, afinidade 0xFFFF, 3 rodadas intercaladas base x ramo,
+  mediana das medianas de p95 por ponto, ms; base = `aa7e550` extraído com `git archive`):
+
+  | ponto | base | formas2 |
+  |---|---|---|
+  | capa | 8,2 | 8,2 |
+  | sumário | 9,5 | 9,2 |
+  | corpo | 6,7 | 7,1 |
+  | antes das âncoras da capa | 12,3 | 12,9 |
+  | 2000 revisões, controle ligado | 6,1 | 6,8 |
+  | plano, terço | 5,5 | 6,1 |
+  | plano, célula | 6,2 | 5,9 |
+  | plano, item | 5,7 | 6,1 |
+
+  Todos abaixo de 16 ms e com piora abaixo de 1 ms (a maior, 0,7 ms, na mesma ordem da dispersão das rodadas da
+  própria base). O caminho da tecla ganhou só `if self._extras` na pintura e um teste de `fig.sombra is not None`
+  em `_folga_de_pintura`.
+- Os documentos reais de Downloads não foram abertos nesta rodada: nada nas mudanças toca leitura, paginação ou
+  o `lastRenderedPageBreak`; a conferência de ida e volta (escrever, ler, escrever, c14n igual) está em
+  `teste_formas_grupos.testar_arquivo`.
