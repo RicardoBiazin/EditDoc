@@ -3514,3 +3514,115 @@ Com uma tabela de 25 linhas no meio de 300 parágrafos, abrir levou 1,4 s (regra
 suítes de seções, folhas, régua, notas, `docx_qt`, `docx_modelo`, fidelidade, flutuantes, ordem e
 higiene passam. Nenhum dos .docx de prova do usuário tem colunas desiguais, então o oráculo de
 paginação não muda. **Não foi aberto no Word**: o que se diz do Word aqui é o comportamento documentado.
+
+## 0.1.49: seção contínua com colunas no meio da folha (spike da branch `colunas3`, sem versão nova: parou no spike)
+
+Pedido: suportar na tela, no PDF e na impressão a seção contínua com colunas que começa no meio da folha
+(hoje: uma coluna e o aviso COLUNAS; o arquivo volta como veio), com o equilíbrio que o Word faz antes da
+quebra de seção contínua. Regra do pedido: se o spike não achar abordagem segura (sem regressão de paginação,
+de ida e volta e de desempenho), parar e entregar só o relatório. **Resultado: parado no spike. Nenhuma linha
+de código do pacote foi mudada, não há versão 0.1.49, o comportamento e o arquivo são os da 0.1.48.**
+
+Base lida: "0.1.19", "Colunas iguais: passos 2 e 3", "0.1.35", "0.1.40", "experimento/tabelas", `MapaFolhas` e
+`GrupoDeColunas` (`modelo/folhas.py`), `LayoutPorTrechos` (`interface/trechos.py`). Experimentos com o Qt 6.12
+(PySide6, plataforma `offscreen`, pixels; script no scratchpad, fora do repositório).
+
+### O que se precisa (a geometria de uma folha com a seção contínua no meio)
+
+Folha com texto de largura toda em cima (altura `t`), as N colunas embaixo e, às vezes, texto de largura toda
+depois:
+
+- colunas de altura `hb - t` na primeira folha da seção (sem equilíbrio, se a seção termina em página nova);
+- colunas de altura `u` achada por tentativa na última folha, se a seção é seguida de quebra contínua (o
+  equilíbrio: o Word só equilibra aí);
+- altura `hb` nas folhas do meio;
+- o texto depois da seção continua sob as colunas, na largura toda, na MESMA folha.
+
+Ou seja: páginas de coluna de alturas diferentes cortadas **na linha**, dentro do parágrafo, e uma folha cujo
+fim da coluna 2 e cujo texto de largura toda ficam abaixo um do outro.
+
+### Medido no Qt (o que o layout nativo deixa fazer)
+
+`QTextDocument` com `pageSize` (200 x 400) e linhas de 23 px:
+
+1. **Corte só em múltiplos da altura da página.** 60 parágrafos de uma linha: 17 linhas na página 1 e 17 na
+   2, a primeira da página 2 em y = 400. Um bloco único de 400 palavras: 17 linhas na 1, 17 na 2. Nada no
+   formato de bloco, de quadro ou do documento muda o ponto do corte de UMA página.
+2. **Margem do quadro raiz é igual em todas as páginas.** `topMargin` 30 e `bottomMargin` 50: as páginas 0, 1
+   e 2 começam em 30 e a última linha acaba em ~326 em todas. Não há margem por página, então nem a zona
+   morta no alto das colunas 2..N (para elas terminarem em `hb - t` sem tirar texto da coluna 1) nem o pé
+   curto saem daí.
+3. **A quebra de página antes do bloco é o único corte livre, e é de bloco inteiro** (`PageBreak_AlwaysBefore`
+   no bloco 2: o bloco 2 sobe para y = 400 e o que vem depois o acompanha). É o espaçador da página mais
+   curta da 0.1.12 e das notas (`interface/notas.py`). Numa seção de colunas com um parágrafo só (o caso
+   comum), o equilíbrio daria tudo na coluna 1 ou tudo na 2. E o parágrafo que sozinho passa do pé curto
+   continua, o Qt o corta em `hb` e o texto passa do fim da coluna (pior que a uma coluna com aviso).
+4. **Float de largura toda que não cabe no pé da página vai para o alto da seguinte.** Um quadro flutuante
+   de 200 x 100 ancorado no bloco 16 (y ~ 1122, pé da página 3 em 1200) ficou em y = 1200, e o texto
+   seguinte desceu para baixo dele. É a única forma nativa de reservar altura no alto de uma página em
+   granularidade de LINHA, mas a âncora tem de ser um caractere no texto, na linha certa, que só se conhece
+   depois do layout.
+
+### Abordagens avaliadas
+
+| Abordagem | Veredito |
+|---|---|
+| **A. Espaçador de bloco inteiro** (o da página mais curta, 0.1.12 e notas), com a primeira folha em `hb - t` e a última em `u` | Descartada. Granularidade de bloco: colunas desequilibradas, tudo numa coluna num parágrafo só, e parágrafo mais alto que a coluna passa do pé (medida 3). Resultado pior que uma coluna com aviso. |
+| **B. Float de largura toda como enchimento no alto das colunas 2..N e no pé da última** | Descartada. Pede um caractere âncora (e o plano de reservas refeito até convergir, a cada tecla) no meio do texto do usuário: desfazer, cursor, seleção, `toPlainText`, comentários e marcadores, listas, a conferência pós-gravação e o c14n veriam um caractere que o usuário não criou. É a mesma razão do item 2 da 0.1.35. |
+| **C. Partir o parágrafo na linha do corte** (estrutura derivada, como a quebra de coluna da 0.1.35) | Descartada: aquela divisão é decidida UMA vez, pelo arquivo (`normalizar`); esta seria decidida pelo layout, a cada tecla, e voltaria ao arquivo como parágrafo a mais. |
+| **D. "Bloco de altura fixa" com o texto das colunas desenhado de um documento à parte** | Descartada (0.1.19 e 0.1.35): cursor, seleção, listas, campos, revisões e desfazer vêm do documento do usuário. |
+| **E. Altura de página pequena e comum** (o documento inteiro com `pageSize` de uma linha, folha = K páginas do Qt) | Descartada: o parágrafo e a tabela maiores que a página do Qt são cortados na linha mais alta que ela; todas as regras de paginação (0.1.17, 0.1.18, tabela que atravessa a página, `cantSplit`) contam páginas de `hb`. |
+| **F. Layout próprio do corpo com uma `pageSize` por região** (generalizar o `LayoutPorTrechos`) | A única que dá a geometria certa; ver abaixo. É um projeto, não um passo. |
+
+### Por que a F não é segura nesta sessão
+
+O `LayoutPorTrechos` já mostra o caminho (layout de Python que pagina cópias do documento por trecho e
+preenchem o `QTextLayout` dos blocos de D), e o gate dele mostra que o custo aceitável existe. Mas o motor foi
+feito para UMA altura de página: cada trecho k começa com um espaçador (tabela 1 x 1) para cair na mesma
+altura-na-página que tem em D, e `desloc` é sempre múltiplo de `hb`. Para a região de colunas seria preciso:
+
+1. **Documento de região com a altura da coluna** (`hb - t`, `hb`, `u`: três alturas numa seção só). O Qt só
+   tem uma por documento, então a região se parte em sub-trechos por folha, e o corte entre eles cai no meio
+   de um parágrafo: o sub-trecho seguinte começaria com a cópia da CAUDA do parágrafo (a quebra de linha da
+   cauda só bate com a do original se o recuo da primeira linha, a justificação, a tabulação e o espaçamento
+   forem conferidos), e a tecla teria de refazer duas cópias.
+2. **Equilíbrio por tentativa**: `u` achado por bisseção sobre o layout do sub-trecho (cada passo é um layout
+   de documento), a cada tecla na seção.
+3. **Espaço de D com a ordem do texto diferente da ordem de y**: o texto depois da seção, na mesma folha, fica
+   no mesmo grupo de páginas de D das colunas (a última coluna e ele dividem a página do Qt), e a primeira
+   folha tem a coluna 1 e o texto de cima na página 1 do grupo. O `GrupoDeColunas` passa de "N páginas iguais
+   lado a lado" para "N páginas com faixa vazia, faixa de coluna e faixa de largura toda", e `topo(p)`,
+   `fim(p)`, `deslocamento(p)`, `coluna_no_x`, `pagina_de_y` e `folha_de_y` passam a depender do y DENTRO da
+   página (cursor, clique, seleção, setas, PageUp/PageDown, notas, campos, PDF e impressão).
+4. **Regras de paginação por página do Qt** (`interface/paginacao.py`, 1249 linhas: viúva e órfã, tabela que
+   atravessa a página, `cantSplit`, margem que atravessa; histerese da 0.1.18): numa região com `pageSize`
+   própria a "página" da regra é a coluna e o pé muda de folha para folha.
+5. **Notas de rodapé** (uma área por página do Qt, no pé da folha, não da coluna da região), **flutuantes**
+   (`Contexto.topos`, `coluna_do_y`), **campos** PAGE e NUMPAGES e a **régua** assumem "página do Qt = faixa
+   de `hb`".
+6. **Tabela dentro da região de colunas** (o trecho por tabela do layout atual) e **seção desigual** (0.1.40,
+   recuo escondido por bloco) dentro do mesmo layout.
+7. O motor de trechos hoje só liga com tabela, porque "o layout do Qt é mais barato que o trecho único em
+   Python" (0.1.31): ligá-lo em documento sem tabela, só por causa da região, é exatamente o caso que o gate de
+   desempenho não cobre (nenhum ponto do gate tem seção contínua com colunas).
+
+Cada item muda código que a 0.1.17, a 0.1.18 e a 0.1.31 mediram contra o Word, o que tira a única garantia
+barata (o caminho sem colunas contínuas não passa pelo código novo) assim que o código novo compartilha o
+mapa. Sem uma sessão com o Word aberto ao lado, para a conferência da posição de cada linha do corte, o risco de
+um documento com seção contínua ficar PIOR que a seção em uma coluna com aviso é real e não dá para medir só com o
+oráculo `lastRenderedPageBreak` (ele só marca o começo das páginas, não o das colunas).
+
+### Veredito e caminho, se for retomado
+
+Não entra. O aviso COLUNAS e a seção em uma coluna ficam (`teste_secoes.testar_continua_e_colunas`).
+Ordem sugerida para uma versão própria, cada passo com a suíte e o oráculo verdes:
+
+1. `GrupoDeColunas` com faixas por página (altura útil e deslocamento y de cada coluna), usado primeiro só
+   para `hb - t` na primeira folha de uma seção que acaba em página nova (sem equilíbrio, sem texto depois).
+2. Sub-trecho de região no `LayoutPorTrechos` (altura da coluna como `pageSize` própria, cauda do parágrafo
+   copiada), medindo a tecla na região (p95 <= 16 ms nos núcleos P, mediana de rodadas intercaladas).
+3. Texto depois da seção na mesma folha e o equilíbrio por bisseção, por último.
+
+Antes de qualquer linha: abrir no Word os documentos de prova (um boletim de duas colunas com título em largura
+toda, uma seção contínua de três colunas entre dois textos) para ter o oráculo de posição por coluna, que o
+`lastRenderedPageBreak` não dá.

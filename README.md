@@ -531,7 +531,8 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   mais estreita que 360 twips. O Word só equilibra as colunas antes de uma quebra de seção contínua, nunca
   no fim do documento nem antes de uma seção em página nova, e o EditDoc também não as equilibra. O
   motivo do limite da seção contínua (o Qt tem uma altura de página só) está em docs/SPIKES.md,
-  "0.1.35"; as colunas desiguais, em "0.1.40". Numa seção mais baixa que a mais alta do documento (a página paisagem num
+  "0.1.35", e foi reavaliado na "0.1.49" (spike: sem um layout próprio do corpo não há saída
+  segura); as colunas desiguais, em "0.1.40". Numa seção mais baixa que a mais alta do documento (a página paisagem num
   documento em retrato), o parágrafo que não cabe no pé da página desce inteiro para a página
   seguinte (o Word parte o parágrafo), e a tabela desce a partir da linha que não cabe. A seção
   contínua com papel diferente começa numa página nova (como o Word). A página em branco de
