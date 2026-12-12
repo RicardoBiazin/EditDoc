@@ -81,7 +81,7 @@ causou defeito.
   `interface/vista_paginas.fim_do_texto_da_coluna` (linha do w:sep), `interface/regua._colunas`,
   `ponte_qt/flutuantes.Contexto.coluna_do_y` e `edicao/objetos._bloco_para_ancora` (x da coluna);
   `Secao.desiguais`. Testes em `tests/teste_colunas.py`. Secao continua com colunas segue de fora:
-  docs/SPIKES.md, "0.1.35".
+  docs/SPIKES.md, "0.1.35" e "0.1.49" (spike que mediu as saidas nativas do Qt e parou).
 - Colunas desiguais (0.1.40): `modelo/secoes.GeometriaColunas` (`Secao.geometria`,
   `colunas_para_tela`), `formato_docx/secoes.colunas_geometria_de`, `InfoSecao.larguras`/
   `deslocamentos`/`largura_minima`, `ConjuntoDeSecoes._simular_larguras` (recuo escondido por bloco,
