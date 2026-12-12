@@ -73,6 +73,8 @@ ROTULOS = {
     "tamanho_imagem": "Tamanho da imagem", "inserir_link": "Link", "remover_link": "Remover link",
     "posicao_tamanho": "Posição",
     "inserir_caixa_texto": "Caixa de Texto", "formatar_forma": "Formatar Forma",
+    "agrupar_objetos": "Agrupar", "desagrupar_objetos": "Desagrupar",
+    "selecionar_objetos": "Selecionar Objetos",
     "editar_texto_forma": "Editar Texto",
     "primeira_diferente": "Primeira página diferente",
     "pares_impares": "Pares e ímpares diferentes",
@@ -707,10 +709,16 @@ class Faixa(QFrame):
             "Formas", _duas_linhas(
                 [_menu_formas(c), _botao(c, "inserir_caixa_texto")],
                 [_botao(c, "formatar_forma"),
-                 _menu("Ordem", [c.acao("forma_para_frente"), c.acao("forma_para_tras")])]),
+                 _menu("Organizar", [c.acao(i) for i in (
+                     "forma_para_frente", "forma_para_tras", "selecionar_objetos", "agrupar_objetos",
+                     "desagrupar_objetos", "objetos_esquerda", "objetos_centro", "objetos_direita",
+                     "objetos_topo", "objetos_meio", "objetos_base", "objetos_distribuir_h",
+                     "objetos_distribuir_v", "objetos_a_selecao", "objetos_a_pagina",
+                     "objetos_a_margem")])]),
             _menu_formas(c, [c.acao(i) for i in ("inserir_caixa_texto", "formatar_forma",
                                                   "editar_texto_forma", "forma_para_frente",
-                                                  "forma_para_tras")]))
+                                                  "forma_para_tras", "selecionar_objetos",
+                                                  "agrupar_objetos", "desagrupar_objetos")]))
         linha = LinhaDeGrupos([paginas, tabela, ilustracoes, formas, links, cabecalho, texto],
                               [formas, texto, ilustracoes, links, tabela, paginas, cabecalho])
         linha.layout().setContentsMargins(MARGEM_FAIXA, 0, MARGEM_FAIXA, 0)

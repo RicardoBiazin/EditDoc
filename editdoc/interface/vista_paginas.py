@@ -1689,10 +1689,22 @@ class VistaPaginas(QAbstractScrollArea):
         return QRectF(fx + x * m.escala, fy + y * m.escala, max(w * m.escala, 1.0),
                       max(h * m.escala, 1.0))
 
+    def _extras_para_pintar(self) -> tuple:
+        """Os objetos que a selecao multipla juntou ao selecionado (Formas 2); o painel os diz."""
+        return ()
+
     def _desenhar_flutuante_selecionado(self, p: QPainter, m: Mapa) -> None:
         pos = self._posicao_flutuante_selecionado()
         if pos is None:
             return
+        for outro in self._extras_para_pintar():
+            ro = self.retangulo_flutuante_na_tela(outro)
+            if ro is not None:
+                p.save()
+                p.setPen(QPen(COR_SELECAO, 1, Qt.PenStyle.DashLine))
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.drawRect(ro)
+                p.restore()
         r = self.retangulo_flutuante_na_tela(pos)
         if r is None:
             return

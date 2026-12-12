@@ -162,6 +162,8 @@ SUITES = [
      "Formas 2: galeria de geometrias (136), ajustes hostis, ponta do balao, buracos, tons do cubo, forma desconhecida"),
     ("teste_formas_efeitos.py",
      "Formas 2: gradiente de duas cores, sombra externa, alinhamento vertical e margens do texto: XML, tela, dialogo, hostil"),
+    ("teste_formas_grupos.py",
+     "Formas 2: agrupar e desagrupar (wpg:wgp), Ctrl/Shift+clique, alinhar e distribuir, desfazer, arquivo, hostil"),
     ("teste_caixas_texto.py",
      "0.1.5: texto da caixa editavel no Choice e no Fallback, forma intacta, desfazer, so' leitura"),
     ("teste_imagens_vetoriais.py",
