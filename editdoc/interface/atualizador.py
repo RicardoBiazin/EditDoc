@@ -21,7 +21,7 @@ from editdoc.interface.comandos import QUEBRA_DE_SECAO_DAS_ACOES  # 0.1.12
 from editdoc.interface.comandos import (ALINHAMENTOS, COMENTARIO, EDICAO_DE_FAIXA, ESPACAMENTOS,
                                         LINK, LISTA_EDITAVEL, LISTA_NUMERADA, OBJETO,
                                         QUEBRA_DAS_ACOES, TABELA, Comandos)
-from editdoc.interface.comandos import FORMA_SELECIONADA  # 0.1.45
+from editdoc.interface.comandos import ALINHAR_A, ALINHAR_DAS_ACOES, FORMA_SELECIONADA  # 0.1.45
 from editdoc.ponte_qt import links
 
 
@@ -106,6 +106,17 @@ class AtualizadorDeEstado(QObject):
         # Equacao selecionada ou ao lado do caret: editar (o formato do caractere, sem ler o XML).
         c.acao("editar_equacao").setEnabled(
             getattr(self._editor, "equacao_selecionada", lambda: None)() is not None)
+        # Varios objetos, grupo, alinhar e distribuir (Formas 2).
+        arranjo = getattr(self._editor, "estado_do_arranjo", lambda: {"objetos": 0, "grupo": False})()
+        n_objetos = arranjo["objetos"]
+        c.acao("selecionar_objetos").setEnabled(getattr(self._editor, "_no_corpo", lambda: False)())
+        c.acao("agrupar_objetos").setEnabled(n_objetos >= 2)
+        c.acao("desagrupar_objetos").setEnabled(bool(arranjo["grupo"]))
+        for id_, modo in ALINHAR_DAS_ACOES.items():
+            c.acao(id_).setEnabled(n_objetos >= (2 if modo.startswith("distribuir") else 1))
+        atual = getattr(self._editor, "alinhar_a", lambda: "selecao")()
+        for id_, valor in ALINHAR_A.items():
+            c.acao(id_).setChecked(valor == atual)
         # Link (0.1.3): remover e abrir so' com o cursor num link.
         no_link = links.link_no_cursor(self._editor.document(), cursor) is not None
         for id_ in LINK:

@@ -277,6 +277,32 @@ DEFINICOES = (
               dica="Pôr o objeto selecionado na frente dos outros objetos"),
     Definicao("forma_para_tras", "Enviar para trás", (),
               dica="Pôr o objeto selecionado atrás dos outros objetos"),
+    # Formas 2: agrupar, alinhar e distribuir objetos que flutuam (Ctrl ou Shift+clique junta).
+    Definicao("selecionar_objetos", "Selecionar objetos da página", (),
+              dica="Selecionar todos os objetos que flutuam na página (Ctrl ou Shift+clique junta "
+                   "ou tira um objeto da seleção)"),
+    Definicao("agrupar_objetos", "Agrupar", (),
+              dica="Juntar os objetos selecionados num grupo que se move e muda de tamanho junto"),
+    Definicao("desagrupar_objetos", "Desagrupar", (),
+              dica="Separar os objetos do grupo selecionado"),
+    Definicao("objetos_esquerda", "Alinhar à esquerda", (), dica="Alinhar os objetos pela esquerda"),
+    Definicao("objetos_centro", "Centralizar na horizontal", (),
+              dica="Alinhar os objetos pelo centro, na horizontal"),
+    Definicao("objetos_direita", "Alinhar à direita", (), dica="Alinhar os objetos pela direita"),
+    Definicao("objetos_topo", "Alinhar em cima", (), dica="Alinhar os objetos pelo topo"),
+    Definicao("objetos_meio", "Centralizar na vertical", (),
+              dica="Alinhar os objetos pelo meio, na vertical"),
+    Definicao("objetos_base", "Alinhar embaixo", (), dica="Alinhar os objetos pela base"),
+    Definicao("objetos_distribuir_h", "Distribuir na horizontal", (),
+              dica="Deixar o mesmo espaço entre os objetos, da esquerda para a direita"),
+    Definicao("objetos_distribuir_v", "Distribuir na vertical", (),
+              dica="Deixar o mesmo espaço entre os objetos, de cima para baixo"),
+    Definicao("objetos_a_selecao", "Alinhar à seleção", (), True,
+              "Alinhar os objetos entre si (o retângulo que envolve a seleção)"),
+    Definicao("objetos_a_pagina", "Alinhar à página", (), True,
+              "Alinhar os objetos pela folha de papel"),
+    Definicao("objetos_a_margem", "Alinhar à margem", (), True,
+              "Alinhar os objetos pela área do texto, dentro das margens"),
     # Hiperlinks (0.1.3).
     Definicao("inserir_link", "Link...", ("Ctrl+K",),
               dica="Inserir ou editar link (endereço ou marcador do documento)"),
@@ -592,6 +618,14 @@ OBJETO = ("posicao_tamanho", *QUEBRA_DAS_ACOES)
 FORMA_DAS_ACOES = {f"forma_{t.chave}": t.chave for t in fx_formas.FORMAS_DO_MENU}
 #: Comandos que so' valem com uma forma ou caixa de texto selecionada (o atualizador os habilita).
 FORMA_SELECIONADA = ("formatar_forma", "forma_para_frente", "forma_para_tras")
+#: Formas 2: alinhar e distribuir (id da acao -> modo de `edicao/arranjo.MODOS`) e a que se alinha.
+ALINHAR_DAS_ACOES = {"objetos_esquerda": "esquerda", "objetos_centro": "centro",
+                     "objetos_direita": "direita", "objetos_topo": "topo", "objetos_meio": "meio",
+                     "objetos_base": "base", "objetos_distribuir_h": "distribuir_h",
+                     "objetos_distribuir_v": "distribuir_v"}
+ALINHAR_A = {"objetos_a_selecao": "selecao", "objetos_a_pagina": "pagina",
+             "objetos_a_margem": "margem"}
+ARRANJO = ("agrupar_objetos", "desagrupar_objetos", *ALINHAR_DAS_ACOES, *ALINHAR_A)
 
 #: Comandos que so' valem com o cursor num link (o atualizador os habilita).
 LINK = ("remover_link", "abrir_link")
@@ -704,6 +738,13 @@ def _quebra(editor, quebra: str) -> None:
         definir(quebra)
 
 
+def _alinhar_a(editor, referencia: str) -> None:
+    """A que o alinhamento dos objetos se refere (Formas 2): selecao, pagina ou margem."""
+    definir = getattr(editor, "definir_alinhar_a", None)
+    if definir is not None:
+        definir(referencia)
+
+
 def _layout_da_tabela(editor, funcao, *args) -> None:
     """Comando do layout da tabela sem dialogo: a recusa, em portugues, vai para a barra de estado."""
     motivo = funcao(editor, *args)
@@ -800,6 +841,14 @@ def _executores(editor: QTextEdit, ao_localizar: Callable[[], None],
         {"ordem": "frente"})
     executores_inserir["forma_para_tras"] = lambda: editor.aplicar_formato_da_forma(
         {"ordem": "tras"})
+    # Formas 2: varios objetos, grupo, alinhar e distribuir agem no painel.
+    executores_inserir["selecionar_objetos"] = lambda: editor.selecionar_objetos_da_pagina()
+    executores_inserir["agrupar_objetos"] = lambda: editor.agrupar_selecionados()
+    executores_inserir["desagrupar_objetos"] = lambda: editor.desagrupar_selecionado()
+    for id_, modo in ALINHAR_DAS_ACOES.items():
+        executores_inserir[id_] = lambda m=modo: editor.alinhar_selecionados(m)
+    for id_, referencia in ALINHAR_A.items():
+        executores_inserir[id_] = lambda r=referencia: _alinhar_a(editor, r)
     executores_layout: dict[str, Callable[[], None]] = {
         "quebra_pagina": editor.inserir_quebra_de_pagina,
         "ampliar": lambda: editor.definir_zoom(

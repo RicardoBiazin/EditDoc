@@ -50,6 +50,9 @@ _ORDEM_DO_LN = ("noFill", "solidFill", "gradFill", "pattFill", "prstDash", "cust
                 "bevel", "miter", "headEnd", "tailEnd", "extLst")
 #: Filhos do wps:spPr que vem ANTES do a:ln (CT_ShapeProperties): onde o a:ln entra.
 _ANTES_DO_LN = ("xfrm", "custGeom", "prstGeom", *_PREENCHIMENTOS)
+#: Geometrias de conector: sem preenchimento, com pontas.
+LINHAS = frozenset({"line", "straightConnector1", "bentConnector2", "bentConnector3",
+                    "curvedConnector2", "curvedConnector3"})
 ESTILOS_DE_LINHA = (("solid", "Contínuo"), ("dash", "Tracejado"), ("sysDash", "Tracejado curto"),
                     ("sysDot", "Pontilhado"), ("dashDot", "Traço e ponto"),
                     ("lgDash", "Tracejado longo"))
@@ -86,40 +89,225 @@ class TipoDeForma:
     caixa: bool = False
     quebra: str = "frente"
     descricao: str = ""
+    #: conector em cotovelo ou curvo (`wps:cNvCnPr`, sem preenchimento, mas com altura)
+    conector: bool = False
+    #: grupo do menu Inserir > Formas (chave de `CATEGORIAS`)
+    categoria: str = "basicas"
 
+
+#: Os grupos do menu Inserir > Formas, na ordem: (chave, rotulo).
+CATEGORIAS = (("linhas", "Linhas e Conectores"), ("retangulos", "Retângulos"),
+              ("basicas", "Formas Básicas"), ("setas", "Setas de Bloco"),
+              ("equacoes", "Formas de Equação"), ("fluxograma", "Fluxograma"),
+              ("estrelas", "Estrelas e Faixas"), ("chamadas", "Textos Explicativos"))
 
 _CM = 360000
-TIPOS = (
+_BASE = (
     TipoDeForma("caixa_de_texto", "Caixa de Texto", "rect", 7 * _CM, 2 * _CM + _CM // 2,
                 caixa=True, quebra="quadrado"),
-    TipoDeForma("retangulo", "Retângulo", "rect", 4 * _CM, 5 * _CM // 2),
+    TipoDeForma("retangulo", "Retângulo", "rect", 4 * _CM, 5 * _CM // 2, categoria="retangulos"),
     TipoDeForma("retangulo_arredondado", "Retângulo Arredondado", "roundRect", 4 * _CM,
-                5 * _CM // 2),
+                5 * _CM // 2, categoria="retangulos"),
     TipoDeForma("elipse", "Elipse", "ellipse", 4 * _CM, 5 * _CM // 2),
     TipoDeForma("triangulo", "Triângulo", "triangle", 4 * _CM, 7 * _CM // 2),
     TipoDeForma("triangulo_retangulo", "Triângulo Retângulo", "rtTriangle", 4 * _CM, 7 * _CM // 2),
     TipoDeForma("losango", "Losango", "diamond", 4 * _CM, 3 * _CM),
     TipoDeForma("pentagono", "Pentágono", "pentagon", 7 * _CM // 2, 7 * _CM // 2),
     TipoDeForma("hexagono", "Hexágono", "hexagon", 4 * _CM, 7 * _CM // 2),
-    TipoDeForma("seta_direita", "Seta para a Direita", "rightArrow", 5 * _CM, 5 * _CM // 2),
-    TipoDeForma("seta_esquerda", "Seta para a Esquerda", "leftArrow", 5 * _CM, 5 * _CM // 2),
-    TipoDeForma("seta_cima", "Seta para Cima", "upArrow", 5 * _CM // 2, 5 * _CM),
-    TipoDeForma("seta_baixo", "Seta para Baixo", "downArrow", 5 * _CM // 2, 5 * _CM),
-    TipoDeForma("estrela_5", "Estrela de 5 Pontas", "star5", 7 * _CM // 2, 7 * _CM // 2),
+    TipoDeForma("seta_direita", "Seta para a Direita", "rightArrow", 5 * _CM, 5 * _CM // 2,
+                categoria="setas"),
+    TipoDeForma("seta_esquerda", "Seta para a Esquerda", "leftArrow", 5 * _CM, 5 * _CM // 2,
+                categoria="setas"),
+    TipoDeForma("seta_cima", "Seta para Cima", "upArrow", 5 * _CM // 2, 5 * _CM, categoria="setas"),
+    TipoDeForma("seta_baixo", "Seta para Baixo", "downArrow", 5 * _CM // 2, 5 * _CM,
+                categoria="setas"),
+    TipoDeForma("estrela_5", "Estrela de 5 Pontas", "star5", 7 * _CM // 2, 7 * _CM // 2,
+                categoria="estrelas"),
     TipoDeForma("chave_esquerda", "Chave Esquerda", "leftBrace", _CM, 4 * _CM, preencher=False),
     TipoDeForma("chave_direita", "Chave Direita", "rightBrace", _CM, 4 * _CM, preencher=False),
-    TipoDeForma("linha", "Linha", "line", 6 * _CM, 0, linha=True, preencher=False),
+    TipoDeForma("linha", "Linha", "line", 6 * _CM, 0, linha=True, preencher=False,
+                categoria="linhas"),
     TipoDeForma("seta_linha", "Seta de Linha", "straightConnector1", 6 * _CM, 0, linha=True,
-                seta_fim="triangle", preencher=False),
+                seta_fim="triangle", preencher=False, categoria="linhas"),
     TipoDeForma("seta_dupla", "Seta de Linha Dupla", "straightConnector1", 6 * _CM, 0, linha=True,
-                seta_ini="triangle", seta_fim="triangle", preencher=False),
+                seta_ini="triangle", seta_fim="triangle", preencher=False, categoria="linhas"),
 )
+
+
+def _cm(v: float) -> int:
+    return round(v * _CM)
+
+
+# (chave, rotulo, prst, largura cm, altura cm): a galeria de Formas 2. Largura e altura em branco:
+# o padrao do grupo.
+_NOVAS = {
+    "linhas": ((None, "Conector em Cotovelo", "bentConnector3", 5, 2.5, "conector"),
+               (None, "Conector Curvo", "curvedConnector3", 5, 2.5, "conector"),
+               ("conector_cotovelo_seta", "Conector em Cotovelo com Seta", "bentConnector3", 5, 2.5,
+                "conector_seta"),
+               ("conector_curvo_seta", "Conector Curvo com Seta", "curvedConnector3", 5, 2.5,
+                "conector_seta")),
+    "retangulos": (("retangulo_um_canto_cortado", "Retângulo: Um Canto Cortado", "snip1Rect", 4, 2.5),
+                   ("retangulo_dois_cantos_cortados", "Retângulo: Cantos Cortados do Mesmo Lado",
+                    "snip2SameRect", 4, 2.5),
+                   ("retangulo_cantos_cortados_diagonal", "Retângulo: Cantos Cortados na Diagonal",
+                    "snip2DiagRect", 4, 2.5),
+                   ("retangulo_canto_cortado_arredondado", "Retângulo: Canto Cortado e Arredondado",
+                    "snipRoundRect", 4, 2.5),
+                   ("retangulo_um_canto_redondo", "Retângulo: Um Canto Arredondado", "round1Rect",
+                    4, 2.5),
+                   ("retangulo_dois_cantos_redondos", "Retângulo: Cantos Arredondados do Mesmo Lado",
+                    "round2SameRect", 4, 2.5),
+                   ("retangulo_cantos_redondos_diagonal",
+                    "Retângulo: Cantos Arredondados na Diagonal", "round2DiagRect", 4, 2.5)),
+    "basicas": (("paralelogramo", "Paralelogramo", "parallelogram", 4, 2.5),
+                ("trapezio", "Trapézio", "trapezoid", 4, 2.5),
+                ("heptagono", "Heptágono", "heptagon", 3.5, 3.5),
+                ("octogono", "Octógono", "octagon", 3.5, 3.5),
+                ("decagono", "Decágono", "decagon", 3.5, 3.5),
+                ("dodecagono", "Dodecágono", "dodecagon", 3.5, 3.5),
+                ("pizza", "Pizza", "pie", 3.5, 3.5),
+                ("corda", "Corda", "chord", 3.5, 3.5),
+                ("gota", "Lágrima", "teardrop", 3.5, 3.5),
+                ("moldura", "Moldura", "frame", 4, 3),
+                ("meia_moldura", "Meia Moldura", "halfFrame", 4, 3),
+                ("forma_l", "Forma em L", "corner", 3.5, 3.5),
+                ("listra_diagonal", "Listra Diagonal", "diagStripe", 3.5, 3.5),
+                ("cruz", "Cruz", "plus", 3.5, 3.5),
+                ("placa", "Placa", "plaque", 4, 2.5),
+                ("cilindro", "Cilindro", "can", 3, 4),
+                ("cubo", "Cubo", "cube", 3.5, 3.5),
+                ("bisel", "Bisel", "bevel", 3.5, 3.5),
+                ("rosca", "Rosca", "donut", 3.5, 3.5),
+                ("proibido", "Símbolo de Proibido", "noSmoking", 3.5, 3.5),
+                ("arco_de_bloco", "Arco de Bloco", "blockArc", 4, 3),
+                ("canto_dobrado", "Canto Dobrado", "foldedCorner", 4, 3),
+                ("rosto_sorridente", "Rosto Sorridente", "smileyFace", 3.5, 3.5),
+                ("coracao", "Coração", "heart", 3.5, 3.2),
+                ("raio", "Raio", "lightningBolt", 3.5, 4),
+                ("sol", "Sol", "sun", 3.5, 3.5),
+                ("lua", "Lua", "moon", 2, 4),
+                ("nuvem", "Nuvem", "cloud", 4.5, 3),
+                ("arco", "Arco", "arc", 3.5, 3.5, "aberta"),
+                ("colchetes", "Colchetes Duplos", "bracketPair", 4, 2.5, "aberta"),
+                ("colchete_esquerdo", "Colchete Esquerdo", "leftBracket", 1, 4, "aberta"),
+                ("colchete_direito", "Colchete Direito", "rightBracket", 1, 4, "aberta")),
+    "setas": (("seta_dupla_horizontal", "Seta Dupla Horizontal", "leftRightArrow", 5, 2.5),
+              ("seta_dupla_vertical", "Seta Dupla Vertical", "upDownArrow", 2.5, 5),
+              ("seta_quadrupla", "Seta de Quatro Pontas", "quadArrow", 4, 4),
+              ("seta_dobrada", "Seta Dobrada", "bentArrow", 4, 4),
+              ("seta_dobrada_para_cima", "Seta Dobrada para Cima", "bentUpArrow", 4, 4),
+              ("seta_em_u", "Seta em U", "uturnArrow", 4, 4),
+              ("seta_curva_direita", "Seta Curva para a Direita", "curvedRightArrow", 3, 5),
+              ("seta_curva_esquerda", "Seta Curva para a Esquerda", "curvedLeftArrow", 3, 5),
+              ("seta_curva_cima", "Seta Curva para Cima", "curvedUpArrow", 5, 3),
+              ("seta_curva_baixo", "Seta Curva para Baixo", "curvedDownArrow", 5, 3),
+              ("seta_entalhada", "Seta Entalhada", "notchedRightArrow", 5, 2.5),
+              ("seta_listrada", "Seta Listrada", "stripedRightArrow", 5, 2.5),
+              ("pentagono_seta", "Pentágono (Seta)", "homePlate", 5, 2.5),
+              ("divisa", "Divisa", "chevron", 5, 2.5),
+              ("seta_chamada_direita", "Seta com Texto: Direita", "rightArrowCallout", 5, 2.5),
+              ("seta_chamada_esquerda", "Seta com Texto: Esquerda", "leftArrowCallout", 5, 2.5),
+              ("seta_chamada_cima", "Seta com Texto: Cima", "upArrowCallout", 3.5, 4),
+              ("seta_chamada_baixo", "Seta com Texto: Baixo", "downArrowCallout", 3.5, 4)),
+    "equacoes": (("sinal_mais", "Sinal de Mais", "mathPlus", 3.5, 3.5),
+                 ("sinal_menos", "Sinal de Menos", "mathMinus", 3.5, 3.5),
+                 ("sinal_multiplicacao", "Sinal de Multiplicação", "mathMultiply", 3.5, 3.5),
+                 ("sinal_divisao", "Sinal de Divisão", "mathDivide", 3.5, 3.5),
+                 ("sinal_igual", "Sinal de Igual", "mathEqual", 3.5, 3.5),
+                 ("sinal_diferente", "Sinal de Diferente", "mathNotEqual", 3.5, 3.5)),
+    "fluxograma": (("fluxo_processo", "Fluxograma: Processo", "flowChartProcess", 4, 2.5),
+                   ("fluxo_processo_alternativo", "Fluxograma: Processo Alternativo",
+                    "flowChartAlternateProcess", 4, 2.5),
+                   ("fluxo_decisao", "Fluxograma: Decisão", "flowChartDecision", 4, 3),
+                   ("fluxo_dados", "Fluxograma: Dados", "flowChartInputOutput", 4, 2.5),
+                   ("fluxo_processo_predefinido", "Fluxograma: Processo Predefinido",
+                    "flowChartPredefinedProcess", 4, 2.5),
+                   ("fluxo_armazenamento_interno", "Fluxograma: Armazenamento Interno",
+                    "flowChartInternalStorage", 4, 2.5),
+                   ("fluxo_documento", "Fluxograma: Documento", "flowChartDocument", 4, 2.5),
+                   ("fluxo_varios_documentos", "Fluxograma: Vários Documentos",
+                    "flowChartMultidocument", 4, 3),
+                   ("fluxo_terminador", "Fluxograma: Terminador", "flowChartTerminator", 4, 2),
+                   ("fluxo_preparacao", "Fluxograma: Preparação", "flowChartPreparation", 4, 2.5),
+                   ("fluxo_entrada_manual", "Fluxograma: Entrada Manual", "flowChartManualInput",
+                    4, 2.5),
+                   ("fluxo_operacao_manual", "Fluxograma: Operação Manual",
+                    "flowChartManualOperation", 4, 2.5),
+                   ("fluxo_conector", "Fluxograma: Conector", "flowChartConnector", 1.5, 1.5),
+                   ("fluxo_conector_pagina", "Fluxograma: Conector de Outra Página",
+                    "flowChartOffpageConnector", 2, 2.5),
+                   ("fluxo_cartao_perfurado", "Fluxograma: Cartão Perfurado", "flowChartPunchedCard",
+                    4, 2.5),
+                   ("fluxo_fita_perfurada", "Fluxograma: Fita Perfurada", "flowChartPunchedTape",
+                    4, 2.5),
+                   ("fluxo_juncao_soma", "Fluxograma: Junção de Soma", "flowChartSummingJunction",
+                    2, 2),
+                   ("fluxo_ou", "Fluxograma: Ou", "flowChartOr", 2, 2),
+                   ("fluxo_intercalar", "Fluxograma: Intercalar", "flowChartCollate", 2.5, 3),
+                   ("fluxo_classificar", "Fluxograma: Classificar", "flowChartSort", 3, 3),
+                   ("fluxo_extrair", "Fluxograma: Extrair", "flowChartExtract", 3, 2.5),
+                   ("fluxo_mesclar", "Fluxograma: Mesclar", "flowChartMerge", 3, 2.5),
+                   ("fluxo_dados_armazenados", "Fluxograma: Dados Armazenados",
+                    "flowChartOnlineStorage", 4, 2.5),
+                   ("fluxo_atraso", "Fluxograma: Atraso", "flowChartDelay", 4, 2.5),
+                   ("fluxo_acesso_sequencial", "Fluxograma: Armazenamento de Acesso Sequencial",
+                    "flowChartSequentialAccessStorage", 3, 3),
+                   ("fluxo_disco_magnetico", "Fluxograma: Disco Magnético",
+                    "flowChartMagneticDisk", 3, 3.5),
+                   ("fluxo_acesso_direto", "Fluxograma: Armazenamento de Acesso Direto",
+                    "flowChartDirectAccessStorage", 4, 3),
+                   ("fluxo_exibir", "Fluxograma: Exibir", "flowChartDisplay", 4, 2.5)),
+    "estrelas": (("estrela_4", "Estrela de 4 Pontas", "star4", 3.5, 3.5),
+                 ("estrela_6", "Estrela de 6 Pontas", "star6", 3.5, 3.5),
+                 ("estrela_7", "Estrela de 7 Pontas", "star7", 3.5, 3.5),
+                 ("estrela_8", "Estrela de 8 Pontas", "star8", 3.5, 3.5),
+                 ("estrela_10", "Estrela de 10 Pontas", "star10", 3.5, 3.5),
+                 ("estrela_12", "Estrela de 12 Pontas", "star12", 3.5, 3.5),
+                 ("estrela_16", "Estrela de 16 Pontas", "star16", 3.5, 3.5),
+                 ("estrela_24", "Estrela de 24 Pontas", "star24", 3.5, 3.5),
+                 ("estrela_32", "Estrela de 32 Pontas", "star32", 3.5, 3.5),
+                 ("explosao", "Explosão", "irregularSeal1", 4, 3.5),
+                 ("fita_para_cima", "Fita Inclinada para Cima", "ribbon2", 6, 3),
+                 ("fita_para_baixo", "Fita Inclinada para Baixo", "ribbon", 6, 3),
+                 ("onda", "Onda", "wave", 5, 3),
+                 ("onda_dupla", "Onda Dupla", "doubleWave", 5, 3),
+                 ("pergaminho_vertical", "Pergaminho Vertical", "verticalScroll", 3, 4.5),
+                 ("pergaminho_horizontal", "Pergaminho Horizontal", "horizontalScroll", 5, 3.5)),
+    "chamadas": (("balao_retangular", "Texto Explicativo: Retângulo", "wedgeRectCallout", 4, 2.5),
+                 ("balao_retangular_redondo", "Texto Explicativo: Retângulo Arredondado",
+                  "wedgeRoundRectCallout", 4, 2.5),
+                 ("balao_oval", "Texto Explicativo: Oval", "wedgeEllipseCallout", 4, 2.5),
+                 ("balao_nuvem", "Texto Explicativo: Nuvem", "cloudCallout", 4, 2.5),
+                 ("balao_linha", "Texto Explicativo: Linha", "borderCallout1", 4, 2.5)),
+}
+
+def _montar_tipos() -> tuple:
+    saida = list(_BASE)
+    for categoria, itens in _NOVAS.items():
+        for item in itens:
+            chave, rotulo, prst, largura, altura, *resto = item
+            modo = resto[0] if resto else ""
+            if chave is None:
+                chave = "conector_cotovelo" if prst == "bentConnector3" else "conector_curvo"
+            saida.append(TipoDeForma(
+                chave, rotulo, prst, _cm(largura), _cm(altura), categoria=categoria,
+                linha=False, conector=modo in ("conector", "conector_seta"),
+                seta_fim="triangle" if modo == "conector_seta" else None,
+                preencher=modo == "" and prst not in _ABERTAS))
+    return tuple(saida)
+
+
+#: Geometrias que nascem sem preenchimento (so' o traco).
+_ABERTAS = {"arc", "bracketPair", "leftBracket", "rightBracket", "line", "straightConnector1",
+            "leftBrace", "rightBrace"}
+TIPOS = _montar_tipos()
 POR_CHAVE = {t.chave: t for t in TIPOS}
 #: O que o menu Formas lista (a caixa de texto tem o botao dela).
 FORMAS_DO_MENU = tuple(t for t in TIPOS if not t.caixa)
 #: Geometrias que nao levam texto (conectores).
-SEM_TEXTO = {"line", "straightConnector1", "bentConnector3", "curvedConnector3", "leftBrace",
-             "rightBrace"}
+SEM_TEXTO = {"line", "straightConnector1", "bentConnector2", "bentConnector3", "curvedConnector2",
+             "curvedConnector3", "leftBrace", "rightBrace", "leftBracket", "rightBracket", "arc"}
 
 
 def _cor_valida(cor: str) -> str:
@@ -186,7 +374,8 @@ def criar(chave: str, *, ident: int = 1, h: tuple = ("column", 0), v: tuple = ("
     com_texto = tipo.caixa if texto is None else bool(texto)
     if com_texto and tipo.prst in SEM_TEXTO:
         raise FormaRecusada("Esta forma não aceita texto.")
-    espessura = (6350 if tipo.caixa else 19050 if tipo.linha else ESPESSURA_PADRAO_EMU)
+    espessura = (6350 if tipo.caixa else 19050 if tipo.linha or tipo.conector
+                 else ESPESSURA_PADRAO_EMU)
     r = etree.Element(q("r"), nsmap=NSMAP)
     ac = etree.SubElement(r, _MC % "AlternateContent")
     escolha = etree.SubElement(ac, _MC % "Choice", Requires="wps")
@@ -225,7 +414,7 @@ def criar(chave: str, *, ident: int = 1, h: tuple = ("column", 0), v: tuple = ("
     grafico = etree.SubElement(quadro, _A % "graphic")
     dados = etree.SubElement(grafico, _A % "graphicData", uri=URI_FORMA)
     wsp = etree.SubElement(dados, _WPS % "wsp")
-    if tipo.linha:
+    if tipo.linha or tipo.conector:
         etree.SubElement(wsp, _WPS % "cNvCnPr")
     elif tipo.caixa:
         etree.SubElement(wsp, _WPS % "cNvSpPr", txBox="1")
@@ -236,7 +425,7 @@ def criar(chave: str, *, ident: int = 1, h: tuple = ("column", 0), v: tuple = ("
     etree.SubElement(xfrm, _A % "off", x="0", y="0")
     etree.SubElement(xfrm, _A % "ext", cx=str(cx), cy=str(cy))
     etree.SubElement(etree.SubElement(sppr, _A % "prstGeom", prst=tipo.prst), _A % "avLst")
-    if not tipo.linha:
+    if not (tipo.linha or tipo.conector):
         _fill(sppr, ("FFFFFF" if tipo.caixa else COR_PREENCHIMENTO) if tipo.preencher else None)
     ln = etree.SubElement(sppr, _A % "ln", w=str(espessura))
     _fill(ln, "000000" if tipo.caixa else COR_CONTORNO)
@@ -348,6 +537,13 @@ class Formato:
     espelho_h: bool = False
     espelho_v: bool = False
     z: int | None = None
+    #: Gradiente linear de duas cores: (cor inicial, cor final, angulo em graus) ou None.
+    gradiente: tuple | None = None
+    #: Sombra externa: (cor, transparencia 0-100, desfoque EMU, distancia EMU, direcao em graus).
+    sombra: tuple | None = None
+    #: Alinhamento vertical do texto ("t", "ctr", "b") e margens internas (l, t, r, b) em EMU.
+    ancora: str = "t"
+    margens: tuple = (91440, 45720, 91440, 45720)
 
 
 def _hex(rgba) -> str:
@@ -370,8 +566,7 @@ def formato_de(obj: ObjetoOpaco | None) -> Formato | None:
     doc_pr = quadro.find(_WP % "docPr")
     return Formato(
         geometria=fig.geometria,
-        eh_linha=fig.geometria in ("line", "straightConnector1", "bentConnector3",
-                                   "curvedConnector3"),
+        eh_linha=fig.geometria in LINHAS,
         com_texto=fig.texto,
         preenchimento=_hex(pre) if pre is not None else None,
         transparencia=round((255 - pre[3]) * 100 / 255) if pre is not None else 0,
@@ -381,7 +576,30 @@ def formato_de(obj: ObjetoOpaco | None) -> Formato | None:
         seta_ini=fig.seta_ini or "none", seta_fim=fig.seta_fim or "none",
         descr=(doc_pr.get("descr") or "") if doc_pr is not None else "",
         rotacao=(fig.rot / ROTACAO_PASSO) % 360.0, espelho_h=fig.flip_h, espelho_v=fig.flip_v,
-        z=posicao.z_de(obj.xml) if quadro.tag == _WP % "anchor" else None)
+        z=posicao.z_de(obj.xml) if quadro.tag == _WP % "anchor" else None,
+        gradiente=_gradiente_do_formato(fig), sombra=_sombra_do_formato(fig),
+        ancora=fig.ancora_texto, margens=tuple(fig.margens))
+
+
+def _gradiente_do_formato(fig):
+    if fig.gradiente is None:
+        return None
+    paradas, angulo = fig.gradiente
+    ini, fim = fx.resolver(paradas[0][1]), fx.resolver(paradas[-1][1])
+    if ini is None or fim is None:
+        return None
+    return _hex(ini), _hex(fim), (angulo / ROTACAO_PASSO) % 360.0
+
+
+def _sombra_do_formato(fig):
+    if fig.sombra is None:
+        return None
+    cor, desfoque, distancia, direcao = fig.sombra
+    rgba = fx.resolver(cor)
+    if rgba is None:
+        return None
+    return (_hex(rgba), round((255 - rgba[3]) * 100 / 255), desfoque, distancia,
+            (direcao / ROTACAO_PASSO) % 360.0)
 
 
 # -- formatar ---------------------------------------------------------------------------------
@@ -426,6 +644,14 @@ def _preenchimento(sppr, escolha: dict, atual: Formato) -> None:
         alfa = alfa_antes
     if cor == "nenhum":
         novo = etree.Element(_A % "noFill")
+    elif cor is None and existente is not None and existente.tag == _A % "gradFill":
+        # So' a transparencia de um gradiente: o alfa em cada parada, as cores ficam como estao.
+        for gs in existente.iter(_A % "gs"):
+            if len(gs):
+                _tirar(gs[0], "alpha")
+                if alfa is not None and alfa < 100000:
+                    etree.SubElement(gs[0], _A % "alpha", val=str(alfa))
+        return
     elif cor is None and existente is not None and existente.tag == _A % "solidFill" \
             and len(existente):
         # So' a transparencia: o mesmo elemento de cor (de tema, com os modificadores), com o alfa.
@@ -442,6 +668,124 @@ def _preenchimento(sppr, escolha: dict, atual: Formato) -> None:
         sppr.remove(existente)
     else:
         _inserir_apos_ultimo(sppr, novo, ("xfrm", "custGeom", "prstGeom"))
+
+
+def _angulo_valido(v) -> float:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise FormaRecusada("O ângulo do gradiente é um número de graus.")
+    return float(v) % 360.0
+
+
+def _gradiente(sppr, escolha: dict) -> None:
+    """Gradiente linear de duas cores como o Word grava: a:gradFill (flip none, rotWithShape 1),
+    a:gsLst com duas a:gs (0 e 100000) e a:lin (ang, scaled 0). Troca o preenchimento atual."""
+    g = escolha["gradiente"]
+    if not isinstance(g, (tuple, list)) or len(g) != 3:
+        raise FormaRecusada("O gradiente pede cor inicial, cor final e ângulo.")
+    ini, fim = _cor_valida(g[0]), _cor_valida(g[1])
+    angulo = _angulo_valido(g[2])
+    alfa = None
+    existente = next((f for f in sppr if f.tag in [_A % n for n in _PREENCHIMENTOS]), None)
+    if "transparencia" in escolha:
+        t = escolha["transparencia"]
+        if not isinstance(t, (int, float)) or not 0 <= t <= 100:
+            raise FormaRecusada("A transparência vai de 0 a 100%.")
+        alfa = round((100 - t) * 1000)
+    else:
+        alfa = _alfa_de(existente) if existente is not None and existente.tag == _A % "solidFill" \
+            else None
+    novo = etree.Element(_A % "gradFill", flip="none", rotWithShape="1")
+    lista = etree.SubElement(novo, _A % "gsLst")
+    for pos, cor in ((0, ini), (100000, fim)):
+        gs = etree.SubElement(lista, _A % "gs", pos=str(pos))
+        srgb = etree.SubElement(gs, _A % "srgbClr", val=cor)
+        if alfa is not None and alfa < 100000:
+            etree.SubElement(srgb, _A % "alpha", val=str(alfa))
+    etree.SubElement(novo, _A % "lin", ang=str(round(angulo * ROTACAO_PASSO) % 21600000),
+                     scaled="0")
+    if existente is not None:
+        existente.addprevious(novo)
+        sppr.remove(existente)
+    else:
+        _inserir_apos_ultimo(sppr, novo, ("xfrm", "custGeom", "prstGeom"))
+
+
+def _numero(valor, nome: str, minimo: int, maximo: int) -> int:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)) or not math.isfinite(valor) \
+            or not minimo <= valor <= maximo:
+        raise FormaRecusada(f"{nome} fora da faixa.")
+    return int(round(valor))
+
+
+def _sombra(sppr, escolha: dict) -> None:
+    """Sombra externa (a:effectLst/a:outerShdw). "nenhuma" tira so' a outerShdw (outros efeitos
+    ficam). Um dicionario muda so' as chaves dadas (cor, transparencia, desfoque, distancia,
+    direcao); numa sombra que o arquivo ja' tem, o que nao foi pedido (algn, sx...) fica igual."""
+    pedido = escolha["sombra"]
+    efeitos = sppr.find(_A % "effectLst")
+    if pedido == "nenhuma":
+        if efeitos is not None:
+            _tirar(efeitos, "outerShdw")
+            if not len(efeitos):
+                sppr.remove(efeitos)
+        return
+    if not isinstance(pedido, dict):
+        raise FormaRecusada("Sombra desconhecida.")
+    if efeitos is None:
+        efeitos = etree.Element(_A % "effectLst")
+        _inserir_apos_ultimo(sppr, efeitos, (*_ANTES_DO_LN, "ln"))
+    sombra = efeitos.find(_A % "outerShdw")
+    novo = sombra is None
+    if novo:
+        sombra = etree.Element(_A % "outerShdw", blurRad="50800", dist="38100", dir="2700000",
+                               algn="tl", rotWithShape="0")
+        efeitos.insert(0, sombra)
+    if "desfoque" in pedido:
+        sombra.set("blurRad", str(_numero(pedido["desfoque"], "O desfoque", 0, 100 * 12700)))
+    if "distancia" in pedido:
+        sombra.set("dist", str(_numero(pedido["distancia"], "A distância", 0, 200 * 12700)))
+    if "direcao" in pedido:
+        sombra.set("dir", str(round(_angulo_valido(pedido["direcao"]) * ROTACAO_PASSO) % 21600000))
+    if novo or "cor" in pedido or "transparencia" in pedido:
+        antigo = next((f for f in sombra if isinstance(f.tag, str)), None)
+        antigo_alfa = None
+        if antigo is not None:
+            a = antigo.find(_A % "alpha")
+            antigo_alfa = fx._int(a.get("val"), 100000) if a is not None else None
+        if "transparencia" in pedido:
+            t = pedido["transparencia"]
+            if not isinstance(t, (int, float)) or isinstance(t, bool) or not 0 <= t <= 100:
+                raise FormaRecusada("A transparência vai de 0 a 100%.")
+            alfa = round((100 - t) * 1000)
+        else:
+            alfa = antigo_alfa if antigo_alfa is not None else (None if not novo else 40000)
+        if "cor" in pedido or antigo is None:
+            cor = etree.Element(_A % "srgbClr", val=_cor_valida(pedido.get("cor", "000000")))
+            for f in list(sombra):
+                sombra.remove(f)
+            sombra.append(cor)
+        else:
+            cor = antigo
+            _tirar(cor, "alpha")
+        if alfa is not None and alfa < 100000:
+            etree.SubElement(cor, _A % "alpha", val=str(alfa))
+
+
+def _corpo(wsp, escolha: dict) -> None:
+    """Alinhamento vertical do texto (anchor) e margens internas (lIns, tIns, rIns, bIns)."""
+    corpo = wsp.find(_WPS % "bodyPr")
+    if corpo is None:
+        corpo = etree.SubElement(wsp, _WPS % "bodyPr")
+    if "ancora" in escolha:
+        if escolha["ancora"] not in ("t", "ctr", "b"):
+            raise FormaRecusada("O alinhamento vertical do texto é em cima, no meio ou embaixo.")
+        corpo.set("anchor", escolha["ancora"])
+    if "margens" in escolha:
+        m = escolha["margens"]
+        if not isinstance(m, (tuple, list)) or len(m) != 4:
+            raise FormaRecusada("As margens internas são esquerda, cima, direita e baixo.")
+        for nome, v in zip(("lIns", "tIns", "rIns", "bIns"), m):
+            corpo.set(nome, str(_numero(v, "A margem interna", 0, 10 * 360000 * 10)))
 
 
 def _linha(sppr, escolha: dict, atual: Formato) -> None:
@@ -535,8 +879,9 @@ def _z(quadro, raiz, z: int) -> None:
 
 def aplicar(xml: bytes, escolha: dict) -> bytes:
     """O XML do objeto com o que `escolha` pede (chaves: preenchimento, transparencia, contorno,
-    espessura, estilo, seta_ini, seta_fim, descr, rotacao, espelho_h, espelho_v, z). O resto fica
-    igual. FormaRecusada se o objeto nao e' formatavel ou o valor nao serve."""
+    espessura, estilo, seta_ini, seta_fim, descr, rotacao, espelho_h, espelho_v, z, e, das Formas 2:
+    gradiente = (cor1, cor2, graus), sombra = "nenhuma" ou {cor, transparencia, desfoque, distancia,
+    direcao}, ancora = "t"|"ctr"|"b", margens = (l, t, r, b) em EMU). O resto fica igual. FormaRecusada se o objeto nao e' formatavel ou o valor nao serve."""
     raiz = _parse(xml)
     wsp = _wsp_de(raiz)
     quadro = _quadro_de(raiz)
@@ -554,10 +899,17 @@ def aplicar(xml: bytes, escolha: dict) -> bytes:
     atual = Formato(preenchimento=_hex(pre) if pre is not None else None,
                     contorno=_hex(lin) if lin is not None else None,
                     espessura_emu=fig_atual.linha_larg)
-    if "preenchimento" in escolha or "transparencia" in escolha:
+    if ("preenchimento" in escolha or "transparencia" in escolha) and \
+            escolha.get("gradiente") is None:
         _preenchimento(sppr, escolha, atual)
+    if "gradiente" in escolha and escolha["gradiente"] is not None:
+        _gradiente(sppr, escolha)
     if any(k in escolha for k in ("contorno", "espessura", "estilo", "seta_ini", "seta_fim")):
         _linha(sppr, escolha, atual)
+    if "sombra" in escolha:
+        _sombra(sppr, escolha)
+    if "ancora" in escolha or "margens" in escolha:
+        _corpo(wsp, escolha)
     if any(k in escolha for k in ("rotacao", "espelho_h", "espelho_v")):
         ln = sppr.find(_A % "ln")
         espessura = 0
@@ -586,6 +938,6 @@ def objeto_com(obj: ObjetoOpaco, escolha: dict) -> ObjetoOpaco:
                    largura_emu=novo.largura_emu, altura_emu=novo.altura_emu)
 
 
-__all__ = ["TipoDeForma", "TIPOS", "POR_CHAVE", "FORMAS_DO_MENU", "Formato", "FormaRecusada",
+__all__ = ["TipoDeForma", "TIPOS", "CATEGORIAS", "LINHAS", "POR_CHAVE", "FORMAS_DO_MENU", "Formato", "FormaRecusada",
            "criar", "formatavel", "aceita_texto", "com_texto", "formato_de", "aplicar",
            "objeto_com", "efeito_do_giro", "ESTILOS_DE_LINHA", "PONTAS"]

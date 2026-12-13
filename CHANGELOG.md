@@ -1,3 +1,28 @@
+## 0.1.50 - 2026-12-12
+
+Galeria de formas ampliada, agrupar e desagrupar, seleção de vários objetos, alinhar e distribuir, gradiente,
+sombra e texto da forma. Ramo `formas2`.
+
+- **Galeria de 135 formas** (Inserir > Formas, por categoria): retângulos, setas, fluxograma, estrelas e
+  faixas, textos explicativos, chaves e colchetes, símbolos de matemática e mais. Cada uma tem pintura própria
+  (`modelo/geometrias.py`, sem Qt). Os ajustes (`avLst/adj`) do arquivo são lidos, usados na pintura e
+  guardados como vieram; não há alça para editá-los. Forma desconhecida continua preservada e aparece como
+  retângulo.
+- **Agrupar e desagrupar** objetos flutuantes (forma, caixa de texto, imagem e outro grupo), no menu
+  Organizar do grupo Formas. O grupo se grava como `wpg:wgp`, em um único passo de desfazer, e se move e se
+  redimensiona como um objeto. Recusas com o motivo: grupo girado ou espelhado, mais de 500 peças, mais de
+  10 níveis, peça que o EditDoc não conhece e grupo vazio.
+- **Seleção de vários objetos**: Ctrl ou Shift + clique soma ou tira um objeto flutuante da seleção (corpo
+  do documento, mesma página); as setas movem todos de uma vez.
+- **Alinhar e distribuir** (esquerda, centro, direita, topo, meio, base; distribuir na horizontal e na
+  vertical), em relação à seleção, à página ou à margem. Um passo de desfazer por ação.
+- **Gradiente de duas cores** (`a:gradFill` linear, com ângulo) e **sombra externa** (`a:effectLst/a:outerShdw`)
+  na caixa Formatar forma, gravados como o Word grava; a cor de tema continua cor de tema.
+- **Texto na forma**: alinhamento vertical (topo, meio, base) e margens internas (`bodyPr` `anchor` e
+  `lIns`, `tIns`, `rIns`, `bIns`).
+- Os comandos novos nascem travados em documento protegido; sem formas nada mudou no caminho da digitação.
+- Testes novos: `teste_formas_galeria.py` (79), `teste_formas_efeitos.py` (90) e `teste_formas_grupos.py` (193).
+
 ## 0.1.49 - 2026-12-12
 
 Inserir e editar equações. Antes, `m:oMath` e `m:oMathPara` só eram preservados e apareciam como uma etiqueta "Equação: …".

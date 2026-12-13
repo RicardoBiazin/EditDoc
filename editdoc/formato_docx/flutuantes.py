@@ -116,6 +116,13 @@ class Figura:
     fonte_vml: str = ""
     opacidade: float = 1.0
     lavado: bool = False
+    #: Gradiente linear do preenchimento (a:gradFill com a:lin, Formas 2): ((posicao, Cor), ...) com a
+    #: posicao de 0 a 100000, e o angulo em 60000 avos de grau. None = sem gradiente (o de caminho
+    #: continua pintado com a primeira cor, como antes).
+    gradiente: tuple | None = None
+    #: Sombra externa (a:effectLst/a:outerShdw, Formas 2): (Cor, desfoque, distancia, direcao), em
+    #: EMU e 60000 avos de grau. None = sem sombra.
+    sombra: tuple | None = None
 
 
 @dataclass
@@ -338,6 +345,43 @@ def _xfrm(el) -> tuple:
             (_int(ch_ext.get("cx")), _int(ch_ext.get("cy"))) if ch_ext is not None else None)
 
 
+_MAX_PARADAS = 16
+
+
+def _gradiente_de(grad) -> tuple | None:
+    """((posicao, Cor), ...) e o angulo de um a:gradFill linear (2 a 16 paradas); None se nao e'
+    linear ou nao tem paradas que sirvam. Hostil: posicao fora da faixa e' limitada."""
+    lista = grad.find(_A % "gsLst")
+    lin = grad.find(_A % "lin")
+    if lista is None or lin is None:
+        return None
+    paradas = []
+    for gs in lista.findall(_A % "gs"):
+        cor = cor_de(gs)
+        if cor is None:
+            continue
+        paradas.append((max(0, min(100000, _int(gs.get("pos")))), cor))
+        if len(paradas) >= _MAX_PARADAS:
+            break
+    if len(paradas) < 2:
+        return None
+    paradas.sort(key=lambda t: t[0])
+    return tuple(paradas), _int(lin.get("ang")) % 21600000
+
+
+def _sombra_de(sppr) -> tuple | None:
+    """(Cor, desfoque, distancia, direcao) da primeira a:outerShdw do a:effectLst, ou None."""
+    efeitos = sppr.find(_A % "effectLst") if sppr is not None else None
+    sombra = efeitos.find(_A % "outerShdw") if efeitos is not None else None
+    if sombra is None:
+        return None
+    cor = cor_de(sombra)
+    if cor is None:
+        return None
+    return (cor, max(0, _int(sombra.get("blurRad"))), _int(sombra.get("dist")),
+            _int(sombra.get("dir")) % 21600000)
+
+
 def _preenchimento_e_linha(fig: Figura, sppr, estilo) -> None:
     """Preenchimento e contorno: o do spPr, senao o da referencia de estilo (wps:style)."""
     tem_preench = False
@@ -351,10 +395,12 @@ def _preenchimento_e_linha(fig: Figura, sppr, estilo) -> None:
             elif loc == "gradFill":
                 gs = next(x.iter(_A % "gs"), None)
                 fig.preenchimento, tem_preench = cor_de(gs), True
+                fig.gradiente = _gradiente_de(x)
             elif loc == "pattFill":
                 fig.preenchimento, tem_preench = cor_de(x.find(_A % "fgClr")), True
             elif loc in ("blipFill", "grpFill"):
                 fig.preenchimento, tem_preench = None, True
+    fig.sombra = _sombra_de(sppr)
     ln = sppr.find(_A % "ln") if sppr is not None else None
     tem_linha = False
     if ln is not None:

@@ -1,4 +1,5 @@
-"""Dialogo "Formatar forma" (0.1.45): preenchimento, contorno, rotacao, texto alternativo e ordem.
+"""Dialogo "Formatar forma" (0.1.45): preenchimento (liso ou gradiente), contorno, sombra, texto
+(alinhamento vertical e margens internas), rotacao, texto alternativo e ordem.
 
 Vale para a forma e a caixa de texto selecionadas (o `formato_docx/formas.Formato` diz o que ha'
 hoje). O dialogo so' pergunta: devolve so' o que o usuario mudou (as chaves de
@@ -6,6 +7,9 @@ hoje). O dialogo so' pergunta: devolve so' o que o usuario mudou (as chaves de
 forma de cor de tema continua com a cor de tema se a cor nao for mexida). Quem aplica e'
 `PainelDocumento.aplicar_formato_da_forma`, num passo de desfazer. A posicao, o tamanho e a quebra
 de texto continuam no dialogo "Posicao e tamanho".
+
+Formas 2: o gradiente e' linear de duas cores (cor inicial, cor final, angulo); a sombra e' externa
+(cor, transparencia, desfoque, distancia, direcao). Margens internas em pontos.
 
 A cor e' RRGGBB. O contorno de linha reta tem tambem as pontas (inicio e fim); a transparencia
 e' a do preenchimento (a de `a:alpha`).
@@ -22,6 +26,7 @@ from editdoc import APP
 from editdoc.formato_docx.formas import ESPESSURA_MAXIMA_EMU, ESTILOS_DE_LINHA, PONTAS, Formato
 
 _PT = 12700.0
+ANCORAS = (("t", "Em cima"), ("ctr", "No meio"), ("b", "Embaixo"))
 ORDENS = (("", "Sem alteração"), ("frente", "Trazer para a frente"), ("tras", "Enviar para trás"))
 
 
@@ -72,14 +77,32 @@ class DialogoForma(QDialog):
             self.transparencia.setSuffix(" %")
             self.transparencia.setValue(formato.transparencia)
             self.transparencia.setAccessibleName("Transparência do preenchimento")
+            self.gradiente = QCheckBox("Gradiente de duas cores")
+            g = formato.gradiente
+            self.gradiente.setChecked(g is not None)
+            self.cor_gradiente_ini = BotaoDeCor(g[0] if g else (formato.preenchimento or "FFFFFF"),
+                                                "Cor inicial do gradiente")
+            self.cor_gradiente_fim = BotaoDeCor(g[1] if g else "FFFFFF", "Cor final do gradiente")
+            self.angulo_gradiente = QDoubleSpinBox()
+            self.angulo_gradiente.setRange(0.0, 359.99)
+            self.angulo_gradiente.setDecimals(2)
+            self.angulo_gradiente.setSuffix("°")
+            self.angulo_gradiente.setWrapping(True)
+            self.angulo_gradiente.setValue(round(g[2], 2) % 360.0 if g else 90.0)
+            self.angulo_gradiente.setAccessibleName("Ângulo do gradiente")
             form.addRow(self.sem_preenchimento)
             form.addRow("Cor:", self.cor_preenchimento)
             form.addRow("Transparência:", self.transparencia)
+            form.addRow(self.gradiente)
+            form.addRow("Cor final:", self.cor_gradiente_fim)
+            form.addRow("Ângulo:", self.angulo_gradiente)
             self.sem_preenchimento.toggled.connect(self._preenchimento_alterado)
+            self.gradiente.toggled.connect(self._preenchimento_alterado)
             self._preenchimento_alterado()
             vertical.addWidget(grupo)
         else:
             self.sem_preenchimento = self.cor_preenchimento = self.transparencia = None
+            self.gradiente = None
 
         grupo = QGroupBox("Contorno")
         form = QFormLayout(grupo)
@@ -114,6 +137,59 @@ class DialogoForma(QDialog):
         self.sem_contorno.toggled.connect(self._contorno_alterado)
         self._contorno_alterado()
         vertical.addWidget(grupo)
+
+        grupo = QGroupBox("Sombra")
+        form = QFormLayout(grupo)
+        sb = formato.sombra
+        self.com_sombra = QCheckBox("Sombra externa")
+        self.com_sombra.setChecked(sb is not None)
+        self.cor_sombra = BotaoDeCor(sb[0] if sb else "000000", "Cor da sombra")
+        self.transparencia_sombra = QSpinBox()
+        self.transparencia_sombra.setRange(0, 100)
+        self.transparencia_sombra.setSuffix(" %")
+        self.transparencia_sombra.setValue(sb[1] if sb else 60)
+        self.transparencia_sombra.setAccessibleName("Transparência da sombra")
+        self.desfoque_sombra = self._pontos(sb[2] if sb else 50800, "Desfoque da sombra", 100.0)
+        self.distancia_sombra = self._pontos(sb[3] if sb else 38100, "Distância da sombra", 200.0)
+        self.direcao_sombra = QDoubleSpinBox()
+        self.direcao_sombra.setRange(0.0, 359.99)
+        self.direcao_sombra.setDecimals(2)
+        self.direcao_sombra.setSuffix("°")
+        self.direcao_sombra.setWrapping(True)
+        self.direcao_sombra.setValue(round(sb[4], 2) % 360.0 if sb else 45.0)
+        self.direcao_sombra.setAccessibleName("Direção da sombra")
+        form.addRow(self.com_sombra)
+        form.addRow("Cor:", self.cor_sombra)
+        form.addRow("Transparência:", self.transparencia_sombra)
+        form.addRow("Desfoque:", self.desfoque_sombra)
+        form.addRow("Distância:", self.distancia_sombra)
+        form.addRow("Direção:", self.direcao_sombra)
+        self.com_sombra.toggled.connect(self._sombra_alterada)
+        self._sombra_alterada()
+        self._grupo_sombra = grupo  # a linha nao tem sombra na tela: o grupo fica fora do dialogo
+        if not formato.eh_linha:
+            vertical.addWidget(grupo)
+
+        if not formato.eh_linha:
+            grupo = QGroupBox("Texto na forma")
+            form = QFormLayout(grupo)
+            self.ancora = QComboBox()
+            self.ancora.setAccessibleName("Alinhamento vertical do texto")
+            for valor, rotulo in ANCORAS:
+                self.ancora.addItem(rotulo, valor)
+            if self.ancora.findData(formato.ancora) < 0:
+                self.ancora.addItem(formato.ancora, formato.ancora)
+            self.ancora.setCurrentIndex(self.ancora.findData(formato.ancora))
+            form.addRow("Alinhamento vertical:", self.ancora)
+            self.margens = []
+            for nome, valor in zip(("esquerda", "superior", "direita", "inferior"), formato.margens):
+                campo = self._pontos(valor, f"Margem interna {nome}", 720.0)
+                self.margens.append(campo)
+                form.addRow(f"Margem {nome}:", campo)
+            vertical.addWidget(grupo)
+        else:
+            self.ancora = None
+            self.margens = []
 
         grupo = QGroupBox("Rotação")
         form = QFormLayout(grupo)
@@ -177,10 +253,29 @@ class DialogoForma(QDialog):
         combo.setCurrentIndex(combo.findData(atual))
         return combo
 
+    @staticmethod
+    def _pontos(emu: int, nome: str, maximo: float) -> QDoubleSpinBox:
+        campo = QDoubleSpinBox()
+        campo.setRange(0.0, maximo)
+        campo.setDecimals(1)
+        campo.setSuffix(" pt")
+        campo.setValue(round(emu / _PT, 1))
+        campo.setAccessibleName(nome)
+        return campo
+
     def _preenchimento_alterado(self) -> None:
         livre = not self.sem_preenchimento.isChecked()
         self.cor_preenchimento.setEnabled(livre)
         self.transparencia.setEnabled(livre)
+        self.gradiente.setEnabled(livre)
+        for campo in (self.cor_gradiente_fim, self.angulo_gradiente):
+            campo.setEnabled(livre and self.gradiente.isChecked())
+
+    def _sombra_alterada(self) -> None:
+        livre = self.com_sombra.isChecked()
+        for campo in (self.cor_sombra, self.transparencia_sombra, self.desfoque_sombra,
+                      self.distancia_sombra, self.direcao_sombra):
+            campo.setEnabled(livre)
 
     def _contorno_alterado(self) -> None:
         livre = not self.sem_contorno.isChecked()
@@ -197,11 +292,22 @@ class DialogoForma(QDialog):
             "espessura": round(self.espessura.value() * _PT), "estilo": self.estilo.currentData(),
             "rotacao": round(self.rotacao.value(), 2) % 360.0,
             "espelho_h": self.espelho_h.isChecked(), "espelho_v": self.espelho_v.isChecked(),
-            "descr": self.descr.toPlainText().strip(), "ordem": self.ordem.currentData()}
+            "descr": self.descr.toPlainText().strip(), "ordem": self.ordem.currentData(),
+            "sombra": self.com_sombra.isChecked(), "cor_sombra": self.cor_sombra.cor,
+            "transparencia_sombra": self.transparencia_sombra.value(),
+            "desfoque_sombra": self.desfoque_sombra.value(),
+            "distancia_sombra": self.distancia_sombra.value(),
+            "direcao_sombra": round(self.direcao_sombra.value(), 2) % 360.0}
+        if self.ancora is not None:
+            v.update({"ancora": self.ancora.currentData(),
+                      "margens": tuple(c.value() for c in self.margens)})
         if self.sem_preenchimento is not None:
             v.update({"sem_preenchimento": self.sem_preenchimento.isChecked(),
                       "preenchimento": self.cor_preenchimento.cor,
-                      "transparencia": self.transparencia.value()})
+                      "transparencia": self.transparencia.value(),
+                      "gradiente": self.gradiente.isChecked(),
+                      "cor_final": self.cor_gradiente_fim.cor,
+                      "angulo_gradiente": round(self.angulo_gradiente.value(), 2) % 360.0})
         if self.seta_ini is not None:
             v.update({"seta_ini": self.seta_ini.currentData(),
                       "seta_fim": self.seta_fim.currentData()})
@@ -216,10 +322,21 @@ class DialogoForma(QDialog):
             if ago["sem_preenchimento"] != ini["sem_preenchimento"] and ago["sem_preenchimento"]:
                 saida["preenchimento"] = "nenhum"
             elif not ago["sem_preenchimento"]:
-                if ago["preenchimento"] != ini["preenchimento"] or ini["sem_preenchimento"]:
-                    saida["preenchimento"] = ago["preenchimento"]
-                if ago["transparencia"] != ini["transparencia"]:
-                    saida["transparencia"] = ago["transparencia"]
+                if ago["gradiente"]:
+                    if (not ini["gradiente"] or ini["sem_preenchimento"]
+                            or ago["preenchimento"] != ini["preenchimento"]
+                            or ago["cor_final"] != ini["cor_final"]
+                            or ago["angulo_gradiente"] != ini["angulo_gradiente"]):
+                        saida["gradiente"] = (ago["preenchimento"], ago["cor_final"],
+                                              ago["angulo_gradiente"])
+                    if ago["transparencia"] != ini["transparencia"]:
+                        saida["transparencia"] = ago["transparencia"]
+                else:
+                    if ago["preenchimento"] != ini["preenchimento"] or ini["sem_preenchimento"] \
+                            or ini["gradiente"]:
+                        saida["preenchimento"] = ago["preenchimento"]
+                    if ago["transparencia"] != ini["transparencia"]:
+                        saida["transparencia"] = ago["transparencia"]
         if ago["sem_contorno"]:
             if not ini["sem_contorno"]:
                 saida["contorno"] = "nenhum"
@@ -233,6 +350,27 @@ class DialogoForma(QDialog):
             for chave in ("seta_ini", "seta_fim"):
                 if chave in ago and ago[chave] != ini[chave]:
                     saida[chave] = ago[chave]
+        if not ago["sombra"]:
+            if ini["sombra"]:
+                saida["sombra"] = "nenhuma"
+        else:
+            nomes = (("cor", "cor_sombra"), ("transparencia", "transparencia_sombra"),
+                     ("desfoque", "desfoque_sombra"), ("distancia", "distancia_sombra"),
+                     ("direcao", "direcao_sombra"))
+            mudou = {k: ago[c] for k, c in nomes if not ini["sombra"] or ago[c] != ini[c]}
+            if "desfoque" in mudou:
+                mudou["desfoque"] = round(mudou["desfoque"] * _PT)
+            if "distancia" in mudou:
+                mudou["distancia"] = round(mudou["distancia"] * _PT)
+            if mudou:
+                saida["sombra"] = mudou
+        if self.ancora is not None:
+            if ago["ancora"] != ini["ancora"]:
+                saida["ancora"] = ago["ancora"]
+            if ago["margens"] != ini["margens"]:
+                saida["margens"] = tuple(
+                    round(n * _PT) if n != i else f.margens[k]
+                    for k, (n, i) in enumerate(zip(ago["margens"], ini["margens"])))
         if ago["rotacao"] != ini["rotacao"]:
             saida["rotacao"] = ago["rotacao"]
         for chave in ("espelho_h", "espelho_v"):

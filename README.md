@@ -276,6 +276,9 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 - **Formas e caixa de texto** (0.1.45): Inserir > Formas (retângulo, elipse, setas, estrela, chaves, linhas...)
   e Caixa de Texto, com Formatar forma (preenchimento, contorno, rotação, texto alternativo, ordem) e texto
   dentro da forma.
+- **Formas 2** (sem versão ainda): galeria de 135 formas com pintura própria; Organizar > Agrupar e
+  Desagrupar; Ctrl ou Shift + clique seleciona vários objetos; Alinhar e Distribuir (à seleção, à página
+  ou à margem); gradiente de duas cores e sombra externa; alinhamento vertical e margens do texto da forma.
 - **Sumário e índice completos** (0.1.45): Marcar entrada de sumário (`TC`, Alt+Shift+O), Marcar tudo no
   índice e F9 recalculando data, hora, palavras e `IF` simples.
 - **Pincel e Colar especial** (0.1.44): Pincel de formatação (Ctrl+Shift+C; duplo clique mantém), Colar
@@ -400,7 +403,7 @@ barra de status ficam "Página X de Y", a contagem de palavras e o zoom.
 
 ## Instalação
 
-1. Baixe `EditDoc-0.1.49-win64.zip` da página
+1. Baixe `EditDoc-0.1.50-win64.zip` da página
    [Releases](https://github.com/RicardoBiazin/EditDoc/releases) do projeto.
 2. Extraia o ZIP onde quiser (por exemplo em `C:\Programas`). Ele traz a pasta
    `EditDoc\`.
@@ -609,7 +612,7 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   o arquivo pede), e a faixa reservada começa na linha do parágrafo onde o objeto está
   preso (o texto acima dela não contorna); "Justo" e "Através" seguem o retângulo, não o
   desenho; dois objetos presos no mesmo parágrafo reservam juntos a faixa de cada lado.
-  Formas fora do conjunto básico aparecem como retângulo com as
+  Formas que o EditDoc não desenha (fora da galeria de 135) aparecem como retângulo com as
   cores, e o gráfico e o SmartArt como um quadro do tamanho certo (ou a imagem de
   reserva, quando o arquivo tem).
 - Mover e redimensionar (0.1.9): a posição fica entre -55,88 e +55,88 cm da referência e
@@ -663,6 +666,16 @@ O que o EditDoc ainda não faz, e o que acontece com o arquivo:
   grupo, tela de desenho e forma só em VML ficam preservados, sem formatação; a chave é só traço; as
   pontas de seta valem só para linhas; forma girada reserva o espaço do texto pelo retângulo que a
   contém; sem WordArt, SmartArt nem gráficos.
+  contém; sem WordArt, SmartArt, gráficos nem equações.
+- Formas 2 (sem versão ainda): os ajustes (`adj`) das formas são lidos, pintados e preservados, mas não há
+  alça nem campo para editá-los. Algumas formas são aproximadas (setas curvas, fitas, pergaminhos, sol,
+  balões de nuvem, alguns símbolos de fluxograma). O gradiente é só linear (o de caminho pinta com a primeira
+  cor); a sombra desfocada é aproximada por camadas e não vale para linhas e conectores. O grupo gravado pelo
+  EditDoc é relativo à página, sem Fallback de VML, com até 500 peças e 10 níveis; grupo girado ou espelhado
+  não se desagrupa; grupo com tabela, gráfico ou outra peça desconhecida não se cria nem se desfaz. A seleção
+  de vários objetos vale só no corpo do texto, na mesma página, e não inclui objeto na linha do texto; Delete
+  apaga só o objeto principal. Alinhar e distribuir trabalham por objeto flutuante ou grupo, em até 2000
+  objetos.
 - Pincel e colar (0.1.44): o pincel copia o primeiro caractere da seleção e, com seleção parcial, só a
   formatação de caractere; não leva sombreamento de célula nem formato de tabela. Nenhum modo de colar
   traz cor, fonte ou tamanho de CSS de fora; imagem da web não é colada. Exportar HTML e Markdown não
@@ -782,7 +795,7 @@ build.bat
 O `build.bat` roda os testes, empacota com PyInstaller, confere que o `.exe` passa na
 autoverificação (`EditDoc.exe --autoverificacao`: módulos, `.docx`, PDF, impressão e
 recuperação automática numa pasta temporária), confere que ele abre a janela e gera
-`dist\EditDoc-0.1.49-win64.zip`. Se qualquer etapa falhar, nada é entregue.
+`dist\EditDoc-0.1.50-win64.zip`. Se qualquer etapa falhar, nada é entregue.
 
 O plano e as decisões estão em [docs/ARQUITETURA.md](docs/ARQUITETURA.md), as medições em
 [docs/SPIKES.md](docs/SPIKES.md), e o guia para quem quer contribuir em

@@ -2121,8 +2121,25 @@ class PainelDocumento(VistaPaginas):
         achado = self.objeto_na_folha(pos) if pos is not None else None
         if achado is None:
             return False
-        n, (x, y, _w, _h) = achado
         doc, g, layout = self._gerente_atual()
+        todos = self.objetos_selecionados() if self._extras else [pos]
+        if len(todos) > 1:
+            # Varios objetos selecionados (Formas 2): todos andam juntos, num passo de desfazer.
+            # Os retangulos antes do bloco: `lista()` guarda o resultado pela revisao do documento,
+            # que so' muda no fim do bloco; lida no meio dele, a lista ficaria velha.
+            lugares = [(p, self.objeto_na_folha(p)) for p in todos]
+            c = QTextCursor(doc)
+            c.beginEditBlock()
+            try:
+                for p, a in lugares:
+                    if a is not None:
+                        ed_objetos.mover(doc, g, p, a[0], a[1][0] + dx_tw, a[1][1] + dy_tw,
+                                         layout=layout, reancorar=False)
+            finally:
+                c.endEditBlock()
+            self._depois_de_arranjar(todos, pos)
+            return True
+        n, (x, y, _w, _h) = achado
         final = ed_objetos.mover(doc, g, pos, n, x + dx_tw, y + dy_tw, layout=layout,
                                  reancorar=False)
         if final is None:
@@ -2140,6 +2157,167 @@ class PainelDocumento(VistaPaginas):
             return None
         pos = c.selectionStart()
         return pos if ed_objetos.tem_posicao(self.document(), pos) else None
+
+    # ----- varios objetos, grupo, alinhar (Formas 2) ---------------------------
+    #: Os objetos que Ctrl ou Shift+clique juntaram ao selecionado (posicoes no documento), e de que
+    #: documento, revisao e objeto principal valem. Mudou o documento ou a selecao: a juncao some.
+    _extras: tuple = ()
+    _extras_ref: tuple | None = None
+    #: A que se alinha: "selecao", "pagina" ou "margem".
+    _alinhar_a: str = "selecao"
+
+    def objetos_selecionados(self) -> list[int]:
+        """Posicoes (em ordem) dos objetos flutuantes da selecao: o selecionado e os juntados por
+        Ctrl ou Shift+clique. So' no corpo; vazio sem objeto selecionado."""
+        pos = self._posicao_flutuante_selecionado() if self._no_corpo() else None
+        if pos is None:
+            self._extras = ()
+            return []
+        if self._extras:
+            doc = self.document()
+            if self._extras_ref != (id(doc), doc.revision(), pos):
+                self._extras = ()
+        return sorted({pos, *self._extras})
+
+    def _definir_selecao_multipla(self, posicoes: list, principal: int) -> None:
+        self._selecionar_objeto(principal)
+        doc = self.document()
+        self._extras = tuple(p for p in posicoes if p != principal)
+        self._extras_ref = (id(doc), doc.revision(), principal)
+        self.viewport().update()
+
+    def alternar_na_selecao(self, pos: int) -> None:
+        """Ctrl ou Shift+clique num objeto flutuante: entra na selecao, ou sai dela se ja' estava."""
+        atual = self.objetos_selecionados()
+        principal = self._posicao_flutuante_selecionado()
+        if pos in atual:
+            if len(atual) == 1:
+                return
+            atual.remove(pos)
+            if pos == principal:
+                principal = atual[-1]
+        else:
+            atual.append(pos)
+            principal = pos
+        self._definir_selecao_multipla(atual, principal)
+
+    def selecionar_objetos_da_pagina(self) -> int:
+        """Seleciona todos os objetos flutuantes da folha do objeto selecionado (ou do cursor).
+        Devolve quantos. E' o caminho do teclado para a selecao multipla."""
+        if not self._no_corpo():
+            return 0
+        lay = self.layout_pag
+        g = lay.flutuantes
+        if g.contexto is None:
+            return 0
+        achado = self.objeto_na_folha(self._posicao_flutuante_selecionado() or -1)
+        if achado is not None:
+            n = achado[0]
+        else:
+            n = lay.pagina_de_y(lay.retangulo_cursor(self._cursor.position()).top())
+        posicoes = []
+        for p, _f, _o, _c, _fl in g.lista():
+            if g.referencia(p)[0] == n:
+                posicoes.append(p)
+        if not posicoes:
+            return 0
+        posicoes.sort()
+        self._definir_selecao_multipla(posicoes, posicoes[-1])
+        return len(posicoes)
+
+    def _extras_para_pintar(self) -> tuple:
+        if not self._extras:
+            return ()
+        principal = self._posicao_flutuante_selecionado()
+        return tuple(p for p in self.objetos_selecionados() if p != principal)
+
+    def alinhar_a(self) -> str:
+        return self._alinhar_a
+
+    def definir_alinhar_a(self, valor: str) -> None:
+        if valor in ("selecao", "pagina", "margem"):
+            self._alinhar_a = valor
+            self.cursorPositionChanged.emit()  # o atualizador remarca os tres comandos
+
+    def estado_do_arranjo(self) -> dict:
+        """O que se pode fazer com a selecao de objetos (o atualizador habilita os comandos):
+        quantos objetos, e se o selecionado e' um grupo."""
+        from editdoc.edicao import objetos as ed_objetos
+        from editdoc.formato_docx import grupos as fx_grupos
+        pos = self._posicao_flutuante_selecionado() if self._no_corpo() else None
+        if pos is None:
+            return {"objetos": 0, "grupo": False}
+        lista = self.objetos_selecionados()
+        obj = ed_objetos.objeto_em(self.document(), pos)
+        return {"objetos": len(lista), "grupo": len(lista) == 1 and fx_grupos.eh_grupo(obj)}
+
+    def _depois_de_arranjar(self, posicoes: list, principal: int) -> None:
+        """Seleciona de novo os objetos de `posicoes` depois de uma troca (a selecao multipla
+        continua para o proximo comando) e refaz a tela."""
+        self._depois_de_mudar_objeto(principal)
+        if len(posicoes) > 1:
+            doc = self.document()
+            self._extras = tuple(p for p in posicoes if p != principal)
+            self._extras_ref = (id(doc), doc.revision(), principal)
+
+    @_editavel
+    def agrupar_selecionados(self) -> bool:
+        """Agrupa os objetos selecionados (dois ou mais). Um passo de desfazer. False, com recado
+        na barra, se nao puder."""
+        from editdoc.edicao import arranjo as ed_arranjo
+        posicoes = self.objetos_selecionados()
+        try:
+            final = ed_arranjo.agrupar(self.document(), posicoes, self.objeto_na_folha,
+                                       self._documentos_do_arquivo())
+        except ed_arranjo.GrupoRecusado as erro:
+            self.mensagem.emit(str(erro))
+            return False
+        self._depois_de_arranjar([final], final)
+        return True
+
+    @_editavel
+    def desagrupar_selecionado(self) -> bool:
+        """Solta os objetos do grupo selecionado. Um passo de desfazer."""
+        from editdoc.edicao import arranjo as ed_arranjo
+        posicoes = self.objetos_selecionados()
+        if len(posicoes) != 1:
+            self.mensagem.emit("Selecione um grupo de objetos.")
+            return False
+        try:
+            soltos = ed_arranjo.desagrupar(self.document(), posicoes[0], self.objeto_na_folha,
+                                           self._documentos_do_arquivo())
+        except ed_arranjo.GrupoRecusado as erro:
+            self.mensagem.emit(str(erro))
+            return False
+        self._depois_de_arranjar(soltos, soltos[-1])
+        return True
+
+    @_editavel
+    def alinhar_selecionados(self, modo: str) -> bool:
+        """Alinha ou distribui os objetos selecionados (`edicao/arranjo.MODOS`) em relacao a'
+        selecao, a' pagina ou a' margem (`definir_alinhar_a`). Um passo de desfazer. False, com
+        recado na barra, se nao puder (ou se nada mudou de lugar)."""
+        from editdoc.edicao import arranjo as ed_arranjo
+        posicoes = self.objetos_selecionados()
+        principal = self._posicao_flutuante_selecionado()
+        achado = self.objeto_na_folha(posicoes[0]) if posicoes else None
+        pagina = margem = None
+        if achado is not None:
+            ef = self.layout_pag.efetiva_da(achado[0])
+            pagina = (0.0, 0.0, float(ef.largura_tw), float(ef.altura_tw))
+            margem = (float(ef.margem_esq_tw), float(ef.margem_sup_tw),
+                      float(ef.corpo_largura_tw()), float(ef.corpo_altura_tw()))
+        doc, g, layout = self._gerente_atual()
+        try:
+            mexidos = ed_arranjo.alinhar(doc, g, layout, posicoes, modo, self.objeto_na_folha,
+                                         pagina, margem, self._alinhar_a)
+        except ed_arranjo.AlinhamentoRecusado as erro:
+            self.mensagem.emit(str(erro))
+            return False
+        if not mexidos:
+            return False
+        self._depois_de_arranjar(posicoes, principal)
+        return True
 
     def quebra_do_selecionado(self) -> str | None:
         """A quebra de texto do objeto selecionado ("linha", "quadrado"...), ou None."""
@@ -2465,6 +2643,18 @@ class PainelDocumento(VistaPaginas):
                 self._arrastando = False
                 ev.accept()
                 return
+            if ev.modifiers() & (Ctrl | Shift) and self._edicao is None and \
+                    self._posicao_flutuante_selecionado() is not None:
+                # Ctrl ou Shift+clique noutro objeto flutuante com um ja' selecionado: junta (ou
+                # tira) da selecao, para agrupar, alinhar e distribuir (Formas 2).
+                outro = self.flutuante_em(ev.position())
+                if outro is not None:
+                    self._arrastando = False
+                    self.alternar_na_selecao(outro)
+                    ev.accept()
+                    return
+            if not ev.modifiers() & (Ctrl | Shift):
+                self._extras = ()
             if ev.modifiers() & Ctrl and not ev.modifiers() & Shift:
                 # Ctrl+clique num link abre o link (0.1.3), como no Word.
                 pos_link = self.link_em(ev.position())
